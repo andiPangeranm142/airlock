@@ -6,6 +6,10 @@ Airlock is a tool-call firewall for AI agents. When an agent reads a web page, a
 
 Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track.
 
+Live demo: https://andipangeranm142.github.io/airlock/
+
+Code: https://github.com/andiPangeranm142/airlock
+
 ## Run it
 
 No build step, no API key, no account. Serve the folder with any static server:
