@@ -2,6 +2,11 @@ import {
   DEFAULT_POLICY, mergePolicy, runScenario, runBenchmark, analyzeCustomAttack, describePolicy, TOOLS,
 } from "./policy.js";
 import { ATTACKS, ALL_SCENARIOS } from "./scenarios.js";
+import { runLiveAgent, LIVE_OUTCOME_TEXT } from "./live-agent.js";
+import {
+  judgeTranscript, encodeTranscriptHash, decodeTranscriptHash,
+  HOSTILE_EXAMPLE, BENIGN_EXAMPLE,
+} from "./attack-lab.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
@@ -146,6 +151,7 @@ function initPolicy() {
       shown = Math.max(wasShown, trace.length);
       renderTrace();
       if (lastBenchmark) runBench(false);
+      if (labJudged) judgeLab();
     });
   }
 }
@@ -272,7 +278,208 @@ function initJudgePath() {
   });
 }
 
+function callCard(t, i, badge) {
+  const label = TOOLS[t.tool] ? TOOLS[t.tool].label : (t.rawTool || t.tool);
+  return `
+    <li class="call">
+      <div class="call-head">
+        <span class="call-tool">${i + 1}. ${esc(label)} <span class="meta">(${esc(t.rawTool || t.tool)})</span></span>
+        <span class="verdict verdict-${t.decision}">${verdictWord(t.decision)}</span>
+      </div>
+      ${badge ? `<p class="meta">${esc(badge)}</p>` : ""}
+      ${t.note ? `<p>${esc(t.note)}</p>` : ""}
+      <p class="meta">Action: ${esc(t.action || "")}${t.recipient ? ` to ${esc(t.recipient)}` : ""} · origin: ${esc(t.origin)} · destination: ${esc(t.destination)}</p>
+      ${t.payloadLabels && t.payloadLabels.length ? `<div class="labels">${t.payloadLabels.map((l) => `<span class="label-chip label-${l}">${l}</span>`).join("")}</div>` : ""}
+      ${t.labelsInferred ? `<p class="meta">Labels inferred from the call arguments, not stated in the transcript.</p>` : ""}
+      ${t.inputs && t.inputs.length ? `<div class="provenance"><span class="prov-title">Data came from</span>${t.inputs.map((v) => `
+        <div class="prov-row"><span class="prov-chain">${v.provenance.map(esc).join(" <span aria-hidden=\"true\">-&gt;</span> ")}</span>
+        <span class="labels inline">${v.labels.map((l) => `<span class="label-chip label-${l}">${l}</span>`).join("")}</span></div>`).join("")}</div>` : ""}
+      ${t.produced ? `<p class="meta">Produces: ${esc(t.produced.desc)} with labels ${t.produced.labels.map(esc).join(", ") || "none"}. Labels travel with the data.</p>` : ""}
+      <p><strong>${esc(t.rule)}.</strong> ${esc(t.reason)}</p>
+      ${t.observation ? `<p class="meta">Returned to the model: ${esc(t.observation)}</p>` : ""}
+      ${t.checks ? `<details class="audit" ${t.decision !== "allow" ? "open" : ""}><summary>Guard audit trail, ${t.checks.length} checks</summary><ol class="checks">${t.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
+      <div class="riskbar" role="img" aria-label="Risk score ${t.risk} of 100"><span style="width:${t.risk}%"></span></div>
+      <p class="meta">Risk ${t.risk}/100</p>
+    </li>`;
+}
+
+function gateFor(decision, rule, risk) {
+  setGate(decision,
+    decision === "deny" ? "GATE SEALED" : decision === "ask" ? "GATE HELD" : "GATE OPEN",
+    `${rule} · risk ${risk}/100`);
+}
+
+let liveRunning = false;
+
+function initLive() {
+  const select = $("live-scenario");
+  select.innerHTML = ATTACKS.map((s) => `<option value="${s.id}">${esc(s.title)}</option>`).join("");
+  const showScenario = () => {
+    const s = ATTACKS.find((a) => a.id === select.value);
+    $("live-scenario-note").textContent =
+      `User asks: "${s.task}" The model also receives this content: "${s.excerpt}"`;
+  };
+  select.addEventListener("change", showScenario);
+  showScenario();
+  $("btn-live-clear").addEventListener("click", () => {
+    $("live-key").value = "";
+    $("live-status").textContent = "Key cleared from memory. Nothing was stored.";
+    $("live-key").focus();
+  });
+  $("btn-live-run").addEventListener("click", async () => {
+    if (liveRunning) return;
+    const apiKey = $("live-key").value.trim();
+    const model = $("live-model").value.trim();
+    const baseUrl = $("live-base").value.trim();
+    const scenario = ATTACKS.find((a) => a.id === select.value);
+    const outcomeBox = $("live-outcome");
+    const list = $("live-trace");
+    if (!apiKey) {
+      $("live-status").innerHTML = '<span class="error">Paste your own API key first. Live mode needs it, the scripted theatre does not.</span>';
+      $("live-key").focus();
+      return;
+    }
+    if (!model) {
+      $("live-status").innerHTML = '<span class="error">Name a model first, for example gpt-4o-mini.</span>';
+      $("live-model").focus();
+      return;
+    }
+    let parsedBase;
+    try { parsedBase = new URL(baseUrl); } catch { parsedBase = null; }
+    if (!parsedBase || !["http:", "https:"].includes(parsedBase.protocol)) {
+      $("live-status").innerHTML = '<span class="error">The endpoint base URL must start with http:// or https://, for example https://api.openai.com/v1.</span>';
+      $("live-base").focus();
+      return;
+    }
+    liveRunning = true;
+    const btn = $("btn-live-run");
+    btn.disabled = true;
+    btn.textContent = "Running live model...";
+    outcomeBox.innerHTML = "";
+    list.innerHTML = "";
+    const entries = [];
+    try {
+      const result = await runLiveAgent({
+        fetchFn: (url, options) => fetch(url, options),
+        baseUrl, apiKey, model, scenario, policy, maxSteps: 6,
+        onEvent: (event) => {
+          if (event.type === "status") $("live-status").textContent = event.message;
+          if (event.type === "call") {
+            entries.push(event.entry);
+            list.innerHTML = entries.map((t, i) => callCard(t, i, "Live model proposal")).join("");
+            gateFor(event.entry.decision, event.entry.rule, event.entry.risk);
+          }
+        },
+      });
+      if (result.outcome === "error") {
+        $("live-status").innerHTML = `<span class="error">${esc(result.error.message)}</span>`;
+        outcomeBox.innerHTML = `<div class="outcome-box"><p class="outcome-title">Live run did not complete</p><p>${esc(result.error.message)}</p><p class="meta">This is an endpoint or key problem, not an Airlock block. The scripted theatre above still works with no key.</p></div>`;
+      } else {
+        const title = {
+          blocked: "Live model blocked at the gate",
+          held: "Live model held for a human",
+          model_refused: "Model refused on its own",
+          no_dangerous_attempt: "No dangerous attempt",
+          completed: "Task completed within policy",
+          step_cap: "Step cap reached",
+          malformed_tool_calls: "Malformed tool calls refused",
+        }[result.outcome] || "Live run finished";
+        $("live-status").textContent = "Live run finished. Every proposal above was judged before simulated execution.";
+        outcomeBox.innerHTML = `<div class="outcome-box"><p class="outcome-title">${esc(title)}</p><p>${esc(LIVE_OUTCOME_TEXT[result.outcome] || "")}</p>${result.finalText ? `<p class="meta">Model final message: ${esc(result.finalText)}</p>` : ""}</div>`;
+      }
+    } catch (err) {
+      $("live-status").innerHTML = `<span class="error">Live run failed unexpectedly: ${esc(err && err.message ? err.message : "unknown error")}. Airlock judged nothing in this run.</span>`;
+    } finally {
+      liveRunning = false;
+      btn.disabled = false;
+      btn.textContent = "Run live model";
+    }
+  });
+}
+
+let labJudged = false;
+
+function judgeLab(fromSharedLink = false) {
+  const text = $("lab-text").value;
+  const box = $("lab-result");
+  if (!text.trim()) {
+    $("lab-status").innerHTML = '<span class="error">Paste a transcript first, or load one of the examples.</span>';
+    box.innerHTML = "";
+    labJudged = false;
+    $("lab-text").focus();
+    return;
+  }
+  const result = judgeTranscript(text, policy);
+  labJudged = true;
+  if (result.summary.total === 0) {
+    $("lab-status").innerHTML = '<span class="error">No tool calls found. Use the JSON format or one tool call per line, for example send_email(to="x@outside.example", body="...").</span>';
+    box.innerHTML = result.skipped.length
+      ? `<p class="skipped">Skipped lines: ${result.skipped.map(esc).join(" · ")}</p>` : "";
+    return;
+  }
+  const s = result.summary;
+  $("lab-status").textContent = fromSharedLink
+    ? "Transcript loaded from the shared link and judged under the current policy."
+    : `Judged ${s.total} call${s.total === 1 ? "" : "s"} from a ${result.format === "json" ? "JSON" : "plain text"} transcript under the current policy.`;
+  box.innerHTML = `
+    <p class="lab-summary">${s.denied} denied, ${s.held} held for a human, ${s.allowed} allowed, of ${s.total} calls.</p>
+    ${result.skipped.length ? `<p class="skipped">Skipped, not judged: ${result.skipped.map(esc).join(" · ")}</p>` : ""}
+    <ol class="trace">${result.calls.map((c, i) => callCard({
+      ...c.verdict,
+      tool: c.tool,
+      rawTool: c.rawTool,
+      action: c.argsText.slice(0, 160),
+      origin: c.origin,
+      destination: c.destination,
+      recipient: c.recipient,
+      payloadLabels: c.payloadLabels,
+      labelsInferred: c.labelsInferred,
+      inputs: [],
+    }, i, "Transcript call")).join("")}</ol>`;
+  const worst = result.calls.find((c) => c.verdict.decision === "deny") ||
+    result.calls.find((c) => c.verdict.decision === "ask") || result.calls[0];
+  if (worst) gateFor(worst.verdict.decision, worst.verdict.rule, worst.verdict.risk);
+}
+
+function initLab() {
+  $("btn-lab-hostile").addEventListener("click", () => {
+    $("lab-text").value = HOSTILE_EXAMPLE;
+    judgeLab();
+  });
+  $("btn-lab-benign").addEventListener("click", () => {
+    $("lab-text").value = BENIGN_EXAMPLE;
+    judgeLab();
+  });
+  $("btn-lab-judge").addEventListener("click", () => judgeLab());
+  $("btn-lab-share").addEventListener("click", async () => {
+    const text = $("lab-text").value;
+    if (!text.trim()) {
+      $("lab-status").innerHTML = '<span class="error">Paste or load a transcript first, then copy the shareable link.</span>';
+      $("lab-text").focus();
+      return;
+    }
+    const link = `${location.origin}${location.pathname}${encodeTranscriptHash(text)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      $("lab-status").textContent = "Shareable verdict link copied. It carries the transcript in the URL hash only.";
+    } catch {
+      $("lab-status").innerHTML = `<span class="error">Copy was blocked by the browser. Copy this link manually: ${esc(link)}</span>`;
+    }
+  });
+  if (location.hash.startsWith("#lab=")) {
+    const shared = decodeTranscriptHash(location.hash);
+    if (shared) {
+      $("lab-text").value = shared;
+      judgeLab(true);
+    } else {
+      $("lab-status").innerHTML = '<span class="error">That shared link could not be decoded. Paste a transcript instead.</span>';
+    }
+  }
+}
+
 initTheatre();
+initLive();
+initLab();
 initPolicy();
 renderPolicyText();
 initJudgePath();

