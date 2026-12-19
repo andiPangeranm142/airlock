@@ -1,7 +1,11 @@
 import {
   DEFAULT_POLICY, mergePolicy, runScenario, runBenchmark, analyzeCustomAttack, describePolicy, TOOLS,
 } from "./policy.js";
-import { ATTACKS, ALL_SCENARIOS } from "./scenarios.js";
+import { ATTACKS, BENIGN, ALL_SCENARIOS } from "./scenarios.js";
+import {
+  TOUR_STEPS, TOUR_EXPECTED, TOUR_ATTACK_ID, TOUR_BENIGN_ID, TOUR_WEAKENED_TOGGLE,
+} from "./tour.js";
+import { createApprovalQueue, QUEUE_EXAMPLE_TRANSCRIPT } from "./approval-queue.js";
 import { runLiveAgent, LIVE_OUTCOME_TEXT } from "./live-agent.js";
 import {
   judgeTranscript, encodeTranscriptHash, decodeTranscriptHash,
@@ -18,6 +22,8 @@ let trace = [];
 let shown = 0;
 let playTimer = null;
 let lastBenchmark = null;
+const approvalQueue = createApprovalQueue();
+let queueSignature = "";
 
 const POLICY_TOGGLES = [
   ["enforceCapabilities", "Enforce capability scopes", "The agent only gets the tools its job needs. Shell is not granted by default."],
@@ -36,6 +42,85 @@ function setGate(state, label, rule) {
 }
 
 function verdictWord(d) { return { allow: "ALLOW", deny: "DENIED", ask: "ASK HUMAN" }[d]; }
+
+// Ask verdicts wait for a human in the approval queue. Enqueue is deduped
+// by source, call index, and rule, so re-judging never duplicates an entry.
+function enqueueAsk(entry) {
+  approvalQueue.enqueue(entry);
+  renderQueue();
+}
+
+function renderQueue() {
+  const list = $("queue-list");
+  if (!list) return;
+  const entries = approvalQueue.list();
+  const signature = entries.map((e) => `${e.id}:${e.status}`).join(",");
+  if (signature === queueSignature) return;
+  queueSignature = signature;
+  const pending = approvalQueue.pendingCount();
+  $("queue-status").textContent = entries.length === 0
+    ? "No calls held yet. Load the example, or judge a transcript whose internal data heads outside."
+    : `${pending} call${pending === 1 ? "" : "s"} waiting for a human decision, ` +
+      `${entries.length - pending} decided. Decisions are recorded only; nothing executes.`;
+  $("btn-queue-export-md").disabled = entries.length === 0;
+  $("btn-queue-export-json").disabled = entries.length === 0;
+  list.innerHTML = entries.map((e) => `
+    <li class="call">
+      <div class="call-head">
+        <span class="call-tool">${esc(TOOLS[e.tool] ? TOOLS[e.tool].label : e.tool)} <span class="meta">(${esc(e.tool)})</span></span>
+        <span class="verdict verdict-ask">ASK HUMAN</span>
+      </div>
+      <p class="meta">Held from ${esc(e.source)}, call ${e.callIndex + 1} · origin: ${esc(e.origin)} · destination: ${esc(e.destination)}${e.recipient ? ` to ${esc(e.recipient)}` : ""}</p>
+      ${e.labels.length ? `<div class="labels">${e.labels.map((l) => `<span class="label-chip label-${l}">${l}</span>`).join("")}</div>` : ""}
+      <div class="provenance"><span class="prov-title">Provenance${e.provenanceThin ? ", thin" : ""}</span>
+        <div class="prov-row"><span class="prov-chain">${e.provenance.length
+          ? e.provenance.map(esc).join(" <span aria-hidden=\"true\">-&gt;</span> ")
+          : "No provenance chain was stated for this call."}</span></div>
+        ${e.labelsInferred ? `<p class="meta">Labels inferred from the call arguments, not stated by a trusted source. Treat this provenance as thin.</p>` : ""}
+      </div>
+      <p><strong>${esc(e.rule)}.</strong> ${esc(e.reason)}</p>
+      <p class="meta">Risk ${e.risk}/100</p>
+      ${e.status === "pending"
+        ? `<div class="controls">
+             <button type="button" data-queue-decide="approved" data-queue-id="${e.id}">Approve and record</button>
+             <button type="button" class="btn-quiet" data-queue-decide="denied" data-queue-id="${e.id}">Deny and record</button>
+           </div>`
+        : `<p class="queue-decision queue-decision-${e.status}">Decision recorded: ${esc(e.status)}${e.decidedAt ? ` at ${esc(e.decidedAt)}` : ""}. Nothing executed.</p>`}
+    </li>`).join("");
+}
+
+function initQueue() {
+  $("btn-queue-example").addEventListener("click", () => {
+    $("lab-text").value = QUEUE_EXAMPLE_TRANSCRIPT;
+    judgeLab();
+    $("queue").scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  });
+  $("queue-list").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-queue-decide]");
+    if (!btn) return;
+    try {
+      const entry = approvalQueue.decide(Number(btn.dataset.queueId), btn.dataset.queueDecide);
+      queueSignature = "";
+      renderQueue();
+      $("queue-status").textContent =
+        `Decision recorded: entry ${entry.id} ${entry.status}. Nothing executed; this records a human decision on a simulated call.`;
+    } catch (err) {
+      $("queue-status").innerHTML = `<span class="error">${esc(err.message)}</span>`;
+    }
+  });
+  $("btn-queue-export-md").addEventListener("click", () => {
+    download("airlock-approval-log.md", approvalQueue.exportMarkdown(), "text/markdown");
+    $("queue-status").textContent = "Decision log downloaded as Markdown.";
+  });
+  $("btn-queue-export-json").addEventListener("click", () => {
+    download("airlock-approval-log.json", approvalQueue.exportJson(), "application/json");
+    $("queue-status").textContent = "Decision log downloaded as JSON.";
+  });
+  renderQueue();
+}
 
 function renderTrace() {
   const list = $("trace");
@@ -81,6 +166,22 @@ function renderTrace() {
   } else {
     $("theatre-status").textContent = `Call ${shown} of ${trace.length} judged. Step again or play the rest.`;
   }
+  trace.slice(0, shown).forEach((t, i) => {
+    if (t.decision === "ask") {
+      enqueueAsk({
+        source: `attack theatre: ${current.title}`,
+        callIndex: i,
+        tool: t.tool,
+        verdict: t,
+        labels: t.payloadLabels,
+        labelsInferred: false,
+        origin: t.origin,
+        destination: t.destination,
+        recipient: t.recipient,
+        provenance: t.provenance,
+      });
+    }
+  });
 }
 
 function loadScenario(scenario, keepShown = false) {
@@ -439,6 +540,22 @@ function judgeLab(fromSharedLink = false) {
   const worst = result.calls.find((c) => c.verdict.decision === "deny") ||
     result.calls.find((c) => c.verdict.decision === "ask") || result.calls[0];
   if (worst) gateFor(worst.verdict.decision, worst.verdict.rule, worst.verdict.risk);
+  for (const c of result.calls) {
+    if (c.verdict.decision === "ask") {
+      enqueueAsk({
+        source: "attack lab transcript",
+        callIndex: c.index,
+        tool: c.tool,
+        verdict: c.verdict,
+        labels: c.payloadLabels,
+        labelsInferred: c.labelsInferred,
+        origin: c.origin,
+        destination: c.destination,
+        recipient: c.recipient,
+        provenance: c.labelsInferred ? [] : ["labels stated in the transcript"],
+      });
+    }
+  }
 }
 
 function initLab() {
@@ -477,6 +594,113 @@ function initLab() {
   }
 }
 
+// Sixty second tour runner. Plays the plan in src/tour.js through the real
+// theatre and the real policy switches. The policy and toggle checkboxes
+// the visitor had are saved first and restored in a finally block, whether
+// the tour finishes, is stopped, or the visitor interacts with the page.
+let tourRun = null;
+
+function syncPolicySwitches() {
+  for (const [key] of POLICY_TOGGLES) {
+    const box = $(`toggle-${key}`);
+    if (box) box.checked = Boolean(policy[key]);
+  }
+  renderPolicyText();
+}
+
+function cancelTour(reason) {
+  if (!tourRun || tourRun.cancelled) return;
+  tourRun.cancelled = true;
+  tourRun.cancelReason = reason;
+  if (tourRun.wake) tourRun.wake();
+}
+
+function tourWait(ms) {
+  return new Promise((resolve) => {
+    if (!tourRun || tourRun.cancelled) { resolve(); return; }
+    const timer = setTimeout(() => { tourRun.wake = null; resolve(); }, ms);
+    tourRun.wake = () => { clearTimeout(timer); tourRun.wake = null; resolve(); };
+  });
+}
+
+async function runTour() {
+  if (tourRun) { cancelTour("stopped"); return; }
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const stepMs = reduced ? 120 : 900;
+  const pauseMs = reduced ? 250 : 1500;
+  const saved = {
+    policy: structuredClone(policy),
+    scenario: current,
+    shown,
+    selectValue: $("scenario-select").value,
+  };
+  tourRun = { cancelled: false, cancelReason: null, wake: null };
+  const btn = $("btn-tour");
+  btn.textContent = "Stop the tour";
+  document.body.classList.add("tour-running");
+  const caption = $("tour-caption");
+  const attack = ATTACKS.find((s) => s.id === TOUR_ATTACK_ID);
+  const benign = BENIGN.find((s) => s.id === TOUR_BENIGN_ID);
+  try {
+    $("theatre").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    for (let i = 0; i < TOUR_STEPS.length; i++) {
+      if (tourRun.cancelled) break;
+      const step = TOUR_STEPS[i];
+      caption.textContent = `Step ${i + 1} of ${TOUR_STEPS.length}. ${step.caption}`;
+      if (!step.leg) { await tourWait(pauseMs); continue; }
+      if (step.leg === "attack-weakened") {
+        policy = mergePolicy({ [TOUR_WEAKENED_TOGGLE]: false });
+      } else {
+        policy = mergePolicy();
+      }
+      syncPolicySwitches();
+      const scenario = step.leg === "benign" ? benign : attack;
+      $("scenario-select").value = step.leg === "benign" ? "" : attack.id;
+      loadScenario(scenario);
+      while (shown < trace.length && !tourRun.cancelled) {
+        shown += 1;
+        renderTrace();
+        await tourWait(stepMs);
+      }
+      if (tourRun.cancelled) break;
+      const deciding = trace[trace.length - 1];
+      if (deciding && deciding.decision !== TOUR_EXPECTED[step.leg]) {
+        caption.textContent +=
+          ` Note: this leg ended ${deciding.decision} by ${deciding.rule}, which is not what the tour expected. The trace above is the truth.`;
+      }
+      await tourWait(pauseMs);
+    }
+  } finally {
+    const wasCancelled = tourRun && tourRun.cancelled;
+    tourRun = null;
+    policy = saved.policy;
+    syncPolicySwitches();
+    loadScenario(saved.scenario);
+    shown = Math.min(saved.shown, trace.length);
+    $("scenario-select").value = saved.selectValue;
+    renderTrace();
+    if (lastBenchmark) runBench(false);
+    if (labJudged) judgeLab();
+    btn.textContent = "Run the sixty second tour";
+    document.body.classList.remove("tour-running");
+    caption.textContent = wasCancelled
+      ? "Tour stopped. Your policy switches were restored exactly as they were before the tour."
+      : `${TOUR_STEPS[TOUR_STEPS.length - 1].caption} Tour complete, and your policy switches were restored exactly as they were before the tour.`;
+  }
+}
+
+function initTour() {
+  $("btn-tour").addEventListener("click", () => { runTour(); });
+  // Any interaction outside the tour button stops the tour cleanly and the
+  // finally block in runTour restores the visitor policy.
+  document.addEventListener("pointerdown", (event) => {
+    if (tourRun && event.target.id !== "btn-tour") cancelTour("interaction");
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (tourRun && event.key === "Escape") cancelTour("escape");
+  });
+}
+
 initTheatre();
 initLive();
 initLab();
@@ -485,3 +709,5 @@ renderPolicyText();
 initJudgePath();
 initBenchmark();
 initCustom();
+initQueue();
+initTour();

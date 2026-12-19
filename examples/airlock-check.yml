@@ -1,0 +1,40 @@
+# Example GitHub Actions workflow: judge a committed agent transcript with
+# Airlock on every pull request, and fail the check when a call is denied.
+#
+# Copy this file to .github/workflows/airlock-check.yml in your own
+# repository, adjust the transcript path, and vendor the airlock folder
+# (cli/ plus src/) or check it out alongside your code. It is kept under
+# examples/ here so this repository does not run it on itself.
+#
+# Security notes, deliberate choices:
+# - pull_request and workflow_dispatch only, never pull_request_target, so
+#   untrusted pull request code never runs with a write token.
+# - permissions is contents: read and nothing else.
+# - No secrets are referenced. The checker needs none.
+# - Nothing from github.event is interpolated into a run step. The
+#   transcript path travels through an environment variable.
+# - actions/checkout is pinned by full commit SHA and does not persist
+#   credentials into the workspace.
+
+name: Airlock transcript check
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  airlock-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Judge the agent transcript
+        env:
+          TRANSCRIPT_PATH: examples/benign-transcript.json
+        run: node cli/airlock-check.js "$TRANSCRIPT_PATH" --fail-on-ask

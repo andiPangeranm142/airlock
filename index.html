@@ -40,13 +40,14 @@
 </section>
 
 <nav class="judge-path" aria-label="Sixty second tour">
-  <p><strong>Judge this in sixty seconds.</strong> One, play an attack and watch the gate seal. Two, open the attack lab and judge the hostile example, or paste a transcript from your own agent. Three, run the benchmark: sixteen attacks, eight benign tasks, false positives shown. With your own API key, live mode lets a real model try the same gate.</p>
+  <p><strong>Judge this in sixty seconds.</strong> One click runs the whole story: an invoice attack blocked under the default policy, a benign task passing the same gate, the identical attack getting through with one guard switched off, then the guard restored and the attack stopped again. Your policy switches are restored exactly as they were when the tour ends or you interrupt it.</p>
   <div class="controls">
-    <button type="button" data-jump="theatre">1. Play an attack</button>
-    <button type="button" data-jump="lab" class="btn-quiet">2. Judge a transcript</button>
-    <button type="button" data-jump="benchmark" class="btn-quiet">3. Run the benchmark</button>
+    <button type="button" id="btn-tour">Run the sixty second tour</button>
+    <button type="button" data-jump="lab" class="btn-quiet">Judge a transcript</button>
+    <button type="button" data-jump="benchmark" class="btn-quiet">Run the benchmark</button>
     <button type="button" data-jump="live" class="btn-quiet">Optional: live model</button>
   </div>
+  <p class="tour-caption" id="tour-caption" aria-live="polite">The tour plays in the attack theatre below. Captions appear here as each leg is judged.</p>
 </nav>
 
 <main>
@@ -125,6 +126,21 @@
   </div>
   <p class="status" id="lab-status" role="status">Nothing judged yet. The shareable link carries the transcript in the URL hash, so no server ever sees it.</p>
   <div id="lab-result"></div>
+</section>
+
+<section class="panel" id="queue" aria-labelledby="queue-title">
+  <div class="panel-head">
+    <h2 id="queue-title">Approval queue</h2>
+    <p>Not every call is a clear allow or deny. When the engine returns ask, the call waits here for a human decision, with its data labels, provenance, rule, and risk attached. Ask verdicts from the attack theatre and the attack lab land in this queue automatically.</p>
+  </div>
+  <p class="warning"><strong>Record only.</strong> Approving or denying here records a human decision on a simulated call. Nothing executes, nothing is sent, and no tool runs. A real deployment would hold the call in the tool runtime and release or drop it on this decision. Where labels were inferred from call arguments rather than stated by a trusted source, provenance is marked thin.</p>
+  <div class="controls">
+    <button id="btn-queue-example" type="button">Load a held call example</button>
+    <button id="btn-queue-export-md" type="button" class="btn-quiet" disabled>Export decision log Markdown</button>
+    <button id="btn-queue-export-json" type="button" class="btn-quiet" disabled>Export decision log JSON</button>
+  </div>
+  <p class="status" id="queue-status" role="status">No calls held yet. Load the example, or judge a transcript whose internal data heads outside.</p>
+  <ol class="trace" id="queue-list"></ol>
 </section>
 
 <section class="panel" id="policy" aria-labelledby="policy-title">
@@ -210,7 +226,7 @@
 </main>
 
 <footer>
-  <p>Airlock is a policy engine with a scripted attack theatre, a transcript attack lab, an optional bring your own key live agent mode, and an MCP server in the repository. It is not a production sandbox and does not replace OS level isolation. Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track.</p>
+  <p>Airlock is a policy engine with a scripted attack theatre, a transcript attack lab, an approval queue for held calls, an optional bring your own key live agent mode, a command line checker for CI, and an MCP server in the repository. It is not a production sandbox and does not replace OS level isolation. Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track.</p>
 </footer>
 
 <script type="module" src="src/app.js"></script>
