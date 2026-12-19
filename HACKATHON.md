@@ -1,0 +1,41 @@
+# Airlock hackathon tracker
+
+Contest: GenHacks (Devpost), AI, Agentic Systems, Cybersecurity, and Dev Tools track.
+Deadline: 26 Dec 2026 17:00 EST, which is 27 Dec 2026 05:00 WIB.
+Winners announced: 7 Jan 2027 08:00 EST, which is 7 Jan 2027 20:00 WIB.
+Registered solo on Devpost 18 Dec 2026, verified live.
+
+Judging criteria from the official rules:
+- Impact 25%: how well the project solves a real problem for the people or area its track covers.
+- Technical execution 25%: does the project work, and how much was built during the hackathon.
+- Creativity 25%: how original the idea or approach is.
+- Presentation 25%: how clearly the demo video and project page show what the project does.
+
+Deliverables: Devpost project page, demo video up to 3 minutes on YouTube or Vimeo with embedding on, public code link, chosen track.
+
+Delivery format decided first: static web app, no build step, no API key, deployable to any static host. Public repository only with explicit authorization, required by the contest code link rule.
+
+## Phases
+
+- [x] Kickoff: rules read in full, eligibility and solo confirmed, registered. Output: ../PLAN.md
+- [x] Idea check: Airlock concept locked against the four criteria, ceiling and biggest holes named. Output: ../PLAN.md
+- [x] Market check: gallery unpublished, field unread, stated honestly instead of guessed. Output: ../PLAN.md
+- [x] MVP scope: policy engine, attack theatre, benign suite, policy editor, custom builder, benchmark, tests. Output: README.md
+- [ ] Business model: not applicable to judging criteria, no market or viability criterion in the official rubric. One line recorded here per skill rule.
+- [x] Brand: Airlock, tagline "Let agents act. Stop them leaking." Output: README.md, index.html
+- [x] UI direction: airlock control room, light industrial panel, safety orange interlock, chamber diagram hero. Output: styles.css
+- [x] Build, first complete core: engine, 12 attacks, 6 benign, policy panel, custom tester, benchmark with export. Output: src/policy.js, src/scenarios.js, src/app.js
+- [x] Polish pass: 16 attacks, 8 benign, guard audit trail, provenance chains, replay, judge path strip, written policy text, threat model section. Output: src/policy.js, src/scenarios.js, index.html, screenshots/
+- [x] README: threat model, how it works, honest limits, AI tools disclosure. Output: README.md
+- [x] Pitch story: Devpost draft and video script written. Output: ../DEVPOST_DRAFT.md, ../VIDEO_SCRIPT.md
+- [ ] Slides: not required by GenHacks rules, no slide deliverable. One line recorded here per skill rule.
+- [ ] Demo video: scheduled 26 Dec, under 3 minutes, English narration in the builder voice.
+- [ ] Rehearsal: judge path from zero scheduled 25 Dec, no live presentation in this contest.
+
+## Checkpoints
+
+- 18 Dec 2026 night, first core block: node tests 15 of 15 passing. Headless Chromium QA at 390px and desktop: scrollWidth 390 at 390 viewport, 12 scenarios, 6 policy toggles, step and play both reach GATE SEALED on attack one, benchmark 12 of 12 attacks blocked and 6 of 6 benign completed with 0 false positives, weakening two toggles drops blocking to 8 of 12 with 4 held, custom injection denied, empty custom input shows an error state, console clean after favicon fix. Screenshots checked at both widths.
+- 19 Dec 2026 upgrade block, hold lifted by Andi Pangeran Maulana: gallery still unpublished, field unread. Node tests 19 of 19 passing. Headless Chromium QA 22 of 22 checks passed at 390px and desktop, scrollWidth 390 at 390 viewport, console clean, benchmark 16 of 16 attacks blocked, 8 of 8 benign completed, 0 false positives, weakened policy verdict drops from sealed to held by the risk threshold, replay reaches sealed, custom injection denied, empty custom input error state. Screenshots frame checked in screenshots/.
+- Next: deploy decision and repository authorization from Andi Pangeran Maulana, then public repo, live deploy, video production, Devpost submit.
+- 25 Dec: QA cycles, judge path from zero, Devpost draft complete.
+- 26 Dec: demo video, frame QA, final submit in the evening WIB, verify submitted state live.
