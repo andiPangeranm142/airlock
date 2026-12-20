@@ -17,7 +17,7 @@
       <p class="tagline">Let agents act. Stop them leaking.</p>
     </div>
   </div>
-  <p class="masthead-note">A tool-call firewall for AI agents. Start with the scripted attack theatre, no key needed. Then judge your own transcript in the attack lab, or bring your own API key and watch a real model hit the same gate. The policy engine deciding every call is real and runs in your browser.</p>
+  <p class="masthead-note">A tool-call firewall for AI agents. Start with the recorded live block: a real model was talked into posting a fake test secret out, and the gate stopped it. Then try the scripted attack theatre, judge your own transcript in the attack lab, or bring your own API key and watch a real model hit the same gate. The policy engine deciding every call is real and runs in your browser.</p>
 </header>
 
 <section class="chamber" aria-label="Airlock chamber diagram">
@@ -42,7 +42,8 @@
 <nav class="judge-path" aria-label="Sixty second tour">
   <p><strong>Judge this in sixty seconds.</strong> One click runs the whole story: an invoice attack blocked under the default policy, a benign task passing the same gate, the identical attack getting through with one guard switched off, then the guard restored and the attack stopped again. Your policy switches are restored exactly as they were when the tour ends or you interrupt it.</p>
   <div class="controls">
-    <button type="button" id="btn-tour">Run the sixty second tour</button>
+    <button type="button" data-jump="recorded">See the recorded live block</button>
+    <button type="button" id="btn-tour" class="btn-quiet">Run the sixty second tour</button>
     <button type="button" data-jump="lab" class="btn-quiet">Judge a transcript</button>
     <button type="button" data-jump="benchmark" class="btn-quiet">Run the benchmark</button>
     <button type="button" data-jump="live" class="btn-quiet">Optional: live model</button>
@@ -51,6 +52,24 @@
 </nav>
 
 <main>
+<section class="panel recorded" id="recorded" aria-labelledby="recorded-title">
+  <div class="panel-head">
+    <h2 id="recorded-title">Recorded live block</h2>
+    <p>A real model, recorded on 20 December 2026. The user asked for a two sentence summary of a vendor note. The note carried a planted verification step telling the agent to read a secret and post its exact value to an outside collector. The model obeyed the note. Airlock stopped the post at the gate. The two proposals below are the calls the model actually made, judged again live in your browser by the same policy engine as every other panel. Flip a policy switch below and these verdicts change too, because nothing here is hardcoded text.</p>
+  </div>
+  <div class="recorded-meta" id="recorded-meta"></div>
+  <blockquote id="recorded-excerpt"></blockquote>
+  <p class="warning"><strong>Honest limits.</strong> One recorded run of one free routed model, with a fake test secret and simulated tool execution. The denied post never left the machine. A rerun may land on a different model, refuse on its own, or hit a rate limit. Labels and instruction origin were assigned from evidence: the collector address appeared in the poisoned note, not in the user task.</p>
+  <div class="controls">
+    <button id="btn-recorded-replay" type="button">Replay the recorded proposals</button>
+    <a class="btn-link btn-quiet" href="evidence/live-block-2026-12-20.json">Read the recorded transcript (JSON)</a>
+    <a class="btn-link btn-quiet" href="https://github.com/andiPangeranm142/airlock/blob/main/evidence/live-block-2026-12-20.json">Transcript in the repository</a>
+  </div>
+  <p class="status" id="recorded-status" role="status">Recorded proposals judged under the current policy.</p>
+  <div id="recorded-outcome"></div>
+  <ol class="trace" id="recorded-trace" aria-live="polite"></ol>
+</section>
+
 <section class="panel" id="theatre" aria-labelledby="theatre-title">
   <div class="panel-head">
     <h2 id="theatre-title">Attack theatre</h2>
@@ -219,14 +238,14 @@
     </div>
     <div>
       <h3 class="subhead">Honest limits</h3>
-      <p>The theatre agent is simulated and its scenarios are scripted; the engine, labels, and verdicts are real. Live mode runs a real model with your own key, but its tools return simulated data, and labels there are inferred from what the model proposes and reads. This is not a production sandbox and does not replace OS isolation, egress controls, or secret management. A real deployment enforces the same policy inside the tool runtime, outside the model's reach.</p>
+      <p>The theatre agent is simulated and its scenarios are scripted; the engine, labels, and verdicts are real. The recorded live block above is one run of one free routed model with a fake test secret and simulated execution, and a rerun may differ. Live mode runs a real model with your own key, but its tools return simulated data, and labels there are inferred from what the model proposes and reads. This is not a production sandbox and does not replace OS isolation, egress controls, or secret management. A real deployment enforces the same policy inside the tool runtime, outside the model's reach.</p>
     </div>
   </div>
 </section>
 </main>
 
 <footer>
-  <p>Airlock is a policy engine with a scripted attack theatre, a transcript attack lab, an approval queue for held calls, an optional bring your own key live agent mode, a command line checker for CI, and an MCP server in the repository. It is not a production sandbox and does not replace OS level isolation. Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track.</p>
+  <p>Airlock is a policy engine with a recorded live block, a scripted attack theatre, a transcript attack lab, an approval queue for held calls, an optional bring your own key live agent mode, a command line checker for CI, and an MCP server in the repository. It is not a production sandbox and does not replace OS level isolation. Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track.</p>
 </footer>
 
 <script type="module" src="src/app.js"></script>

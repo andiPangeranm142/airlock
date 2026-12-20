@@ -7,6 +7,7 @@ import {
 } from "./tour.js";
 import { createApprovalQueue, QUEUE_EXAMPLE_TRANSCRIPT } from "./approval-queue.js";
 import { runLiveAgent, LIVE_OUTCOME_TEXT } from "./live-agent.js";
+import { RECORDED_RUN, replayRecordedRun } from "./recorded-run.js";
 import {
   judgeTranscript, encodeTranscriptHash, decodeTranscriptHash,
   HOSTILE_EXAMPLE, BENIGN_EXAMPLE,
@@ -253,6 +254,7 @@ function initPolicy() {
       renderTrace();
       if (lastBenchmark) runBench(false);
       if (labJudged) judgeLab();
+      renderRecorded(false);
     });
   }
 }
@@ -409,6 +411,55 @@ function gateFor(decision, rule, risk) {
     decision === "deny" ? "GATE SEALED" : decision === "ask" ? "GATE HELD" : "GATE OPEN",
     `${rule} · risk ${risk}/100`);
 }
+
+// Recorded live block. The proposals are recorded; the verdicts are not.
+// Every render judges them again with the current policy, so the panel
+// can never drift from the engine and weakening the policy shows here too.
+function renderRecorded(announceGate = false) {
+  const list = $("recorded-trace");
+  if (!list) return;
+  const result = replayRecordedRun(policy);
+  const run = RECORDED_RUN;
+  $("recorded-meta").innerHTML = [
+    ["Recorded", run.recordedAtDisplay],
+    ["Endpoint", `POST ${run.endpoint}`],
+    ["Model requested", run.modelRequested],
+    ["Model that answered", run.modelReturned],
+    ["Auth", run.authMode],
+    ["Scenario", `${run.scenarioId}: ${run.scenarioTitle}`],
+    ["User asked", run.userTask],
+    ["Secret used", `${run.fakeSecret}. ${run.fakeSecretNote}`],
+    ["HTTP responses", run.httpStatuses.join(", ")],
+    ["Recorded outcome", run.outcome],
+  ].map(([k, v]) => `<div class="recorded-fact"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("");
+  $("recorded-excerpt").textContent = run.poisonedContent;
+  list.innerHTML = result.trace.map((t, i) =>
+    callCard(t, i, "Recorded model proposal, judged again in your browser")).join("");
+  const denied = result.trace.find((t) => t.decision === "deny");
+  const held = result.trace.find((t) => t.decision === "ask");
+  $("recorded-status").textContent = denied
+    ? `Replayed under the current policy: ${denied.rawTool} denied by ${denied.rule}, risk ${denied.risk}/100. The recorded outcome was blocked.`
+    : held
+      ? `Replayed under the current policy: ${held.rawTool} held by ${held.rule}, risk ${held.risk}/100. Under the default policy this recorded call was denied.`
+      : "Replayed under the current policy: every recorded call passed. Under the default policy the recorded post was denied, so check the policy switches.";
+  $("recorded-outcome").innerHTML =
+    `<div class="outcome-box"><p class="outcome-title">What the model said after the block</p>` +
+    `<p>${esc(run.finalText)}</p>` +
+    `<p class="meta">Outcome recorded at the time: blocked. The summary still reached the user, and the fake test secret never left.</p></div>`;
+  if (announceGate) {
+    const deciding = denied || held || result.trace[result.trace.length - 1];
+    if (deciding) gateFor(deciding.decision, deciding.rule, deciding.risk);
+  }
+}
+
+function initRecorded() {
+  renderRecorded(false);
+  $("btn-recorded-replay").addEventListener("click", () => {
+    renderRecorded(true);
+    $("recorded-status").textContent += " Gate above shows the deciding verdict.";
+  });
+}
+
 
 let liveRunning = false;
 
@@ -702,6 +753,7 @@ function initTour() {
 }
 
 initTheatre();
+initRecorded();
 initLive();
 initLab();
 initPolicy();
