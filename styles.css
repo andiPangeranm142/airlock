@@ -417,3 +417,4 @@ body.tour-running .tour-caption{max-height:28svh;overflow:auto}
   .brand{gap:9px}.brand-mark{width:36px;height:36px}h1{font-size:1.72rem;letter-spacing:.1em}.tagline{font-size:.88rem}
   .journey h2{font-size:2.15rem}
 }
+@media(max-width:759px){.journey-sticky{padding-top:72px}.journey-kicker{max-width:calc(100% - 112px)}}
