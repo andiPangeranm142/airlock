@@ -309,9 +309,9 @@ body.tour-running .tour-caption {
 :root{--mint:#dff0df;--mint-2:#b9dcc2;--violet:#5b2ea6;--coral:#e4572e;--deep:#14231f}
 html{scroll-behavior:smooth}
 .masthead{position:relative;background:linear-gradient(135deg,#eef3e8 0 58%,#dff0df 58% 100%)}
-.menu-button{position:absolute;top:16px;right:16px;width:52px;height:52px;padding:13px;display:grid;gap:5px;background:var(--deep);border-color:var(--deep);border-radius:50%;z-index:30}
+.menu-button{position:fixed;top:14px;right:14px;width:56px;height:56px;min-height:56px;padding:14px;display:grid;gap:5px;background:var(--deep);border-color:var(--deep);border-radius:50%;z-index:1000;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer;pointer-events:auto}
 .menu-button span{display:block;height:3px;background:#fff;border-radius:2px}
-.menu-drawer{position:absolute;top:76px;right:16px;z-index:29;display:grid;min-width:220px;background:#fff;border:3px solid var(--deep);box-shadow:8px 8px 0 var(--violet)}
+.menu-drawer{position:fixed;top:78px;right:14px;z-index:999;display:grid;min-width:220px;background:#fff;border:3px solid var(--deep);box-shadow:8px 8px 0 var(--violet)}
 .menu-drawer[hidden]{display:none}
 .menu-drawer a{padding:15px 18px;color:var(--deep);font-weight:800;text-decoration:none;border-bottom:1px solid #cfd8cf}
 .menu-drawer a:last-child{border-bottom:0}
@@ -368,3 +368,6 @@ html{scroll-behavior:smooth}
  .decon-chamber small{font-size:.72rem}
  .call-capsule{width:116px;top:30%}
 }
+
+.menu-button span{pointer-events:none}
+.masthead{padding-right:84px}
