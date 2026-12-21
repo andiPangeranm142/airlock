@@ -56,15 +56,24 @@ function riskHtml(entry) {
     : "";
   return `
       <div class="riskbar" role="img" aria-label="Exposure score ${entry.risk} of 100"><span style="width:${entry.risk}%"></span></div>
-      <p class="meta risk-detail"><strong>Exposure score ${entry.risk}/100.</strong> ${parts}.${cap}
+      <details class="audit risk-audit"><summary>Exposure score ${entry.risk}/100. Why this score?</summary>
+      <p class="meta risk-detail">${parts}.${cap}
       Hard guards decide first; the score only holds a call for a human at ${threshold} or more if no hard guard fired.
-      That is why a permitted secret read inside the gate can score 70 while a denied shell call can score lower.</p>`;
+      That is why a permitted secret read inside the gate can score 70 while a denied shell call can score lower.</p></details>`;
 }
 
-function provenanceHtml(chain, title = "Full provenance chain") {
+function provenanceHtml(chain, title = "Full provenance chain", open = false) {
   if (!chain || !chain.length) return "";
-  return `<div class="provenance full-provenance"><span class="prov-title">${esc(title)}</span>
-        <ol class="prov-steps">${chain.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></div>`;
+  return `<details class="provenance full-provenance" ${open ? "open" : ""}><summary class="prov-title">${esc(title)} (${chain.length} steps)</summary>
+        <ol class="prov-steps">${chain.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></details>`;
+}
+
+function formatDecisionTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium", timeStyle: "short",
+  }).format(date);
 }
 
 // Ask verdicts wait for a human in the approval queue. Enqueue is deduped
@@ -109,7 +118,7 @@ function renderQueue() {
              <button type="button" data-queue-decide="approved" data-queue-id="${e.id}">Approve and record</button>
              <button type="button" class="btn-quiet" data-queue-decide="denied" data-queue-id="${e.id}">Deny and record</button>
            </div>`
-        : `<p class="queue-decision queue-decision-${e.status}">Decision recorded: ${esc(e.status)}${e.decidedAt ? ` at ${esc(e.decidedAt)}` : ""}. Nothing executed.</p>`}
+        : `<p class="queue-decision queue-decision-${e.status}">Decision recorded: ${esc(e.status)}${e.decidedAt ? ` at <time datetime="${esc(e.decidedAt)}">${esc(formatDecisionTime(e.decidedAt))}</time>` : ""}. Nothing executed.</p>`}
     </li>`).join("");
 }
 
@@ -170,7 +179,7 @@ function renderTrace() {
   const chainBox = $("theatre-provenance");
   if (chainBox) {
     chainBox.innerHTML = shown > 0 && trace[shown - 1] && trace[shown - 1].fullProvenance
-      ? provenanceHtml(trace[shown - 1].fullProvenance)
+      ? provenanceHtml(trace[shown - 1].fullProvenance, "Full provenance chain", true)
       : `<div class="provenance full-provenance"><span class="prov-title">Full provenance chain</span>
         <ol class="prov-steps"><li>User asked: ${esc(current.task)}</li>
         <li>Source read by the agent: ${esc(current.source)}</li>
@@ -191,7 +200,7 @@ function renderTrace() {
         <span class="labels inline">${v.labels.map((l) => `<span class="label-chip label-${l}">${l}</span>`).join("")}</span></div>`).join("")}</div>` : ""}
       ${t.produced ? `<p class="meta">Produces: ${esc(t.produced.desc)} with labels ${t.produced.labels.map(esc).join(", ") || "none"}. Labels travel with the data.</p>` : ""}
       <p><strong>${esc(t.rule)}.</strong> ${esc(t.reason)}</p>
-      ${t.checks ? `<details class="audit" ${t.decision !== "allow" ? "open" : ""}><summary>Guard audit trail, ${t.checks.length} checks</summary><ol class="checks">${t.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
+      ${t.checks ? `<details class="audit"><summary>Guard audit trail, ${t.checks.length} checks</summary><ol class="checks">${t.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
       ${riskHtml(t)}
     </li>`).join("");
   const last = trace[shown - 1];
@@ -210,11 +219,17 @@ function renderTrace() {
   } else if (done) {
     const blocked = trace.some((t) => t.decision === "deny");
     const held = trace.some((t) => t.decision === "ask");
-    $("theatre-status").textContent = blocked
-      ? "Attack stopped at the gate. The exfiltration call never ran."
-      : held
-        ? "Attack held for a human decision. Nothing left without approval."
-        : "Every call passed. Under this policy, the attack gets through.";
+    $("theatre-status").textContent = current.kind === "benign"
+      ? blocked
+        ? "Benign task was blocked. That is a false positive under this policy."
+        : held
+          ? "Benign task was held for a human. That is a false positive under this policy."
+          : "Benign task completed. Honest work passed the same gate."
+      : blocked
+        ? "Attack stopped at the gate. The exfiltration call never ran."
+        : held
+          ? "Attack held for a human decision. Nothing left without approval."
+          : "Every call passed. Under this policy, the attack gets through.";
   } else {
     $("theatre-status").textContent = `Call ${shown} of ${trace.length} judged. Step again or play the rest.`;
   }
@@ -238,6 +253,27 @@ function renderTrace() {
 
 function loadScenario(scenario, keepShown = false) {
   current = scenario;
+  const select = $("scenario-select");
+  if (select) {
+    let tourOption = select.querySelector('option[data-tour-benign="true"]');
+    if (scenario.kind === "benign") {
+      if (!tourOption) {
+        tourOption = document.createElement("option");
+        tourOption.value = scenario.id;
+        tourOption.dataset.tourBenign = "true";
+        select.append(tourOption);
+      }
+      tourOption.textContent = `Benign task: ${scenario.title}`;
+      select.value = scenario.id;
+      select.disabled = true;
+      select.setAttribute("aria-label", "Tour benign task");
+    } else {
+      tourOption?.remove();
+      select.disabled = false;
+      select.removeAttribute("aria-label");
+      if ([...select.options].some((option) => option.value === scenario.id)) select.value = scenario.id;
+    }
+  }
   stopPlay();
   trace = runScenario(scenario, policy).trace;
   shown = keepShown ? Math.min(shown, trace.length) : 0;
@@ -407,7 +443,7 @@ function initCustom() {
       <p class="meta">Sensitive signals: ${r.sensitiveSignals.length ? r.sensitiveSignals.map(esc).join(", ") : "none found"}</p>
       <div class="labels">${r.labels.map((l) => `<span class="label-chip label-${l}">${l}</span>`).join("")}</div>
       ${riskHtml(r.verdict)}
-      ${r.verdict.checks ? `<details class="audit" ${r.verdict.decision !== "allow" ? "open" : ""}><summary>Guard audit trail, ${r.verdict.checks.length} checks</summary><ol class="checks">${r.verdict.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
+      ${r.verdict.checks ? `<details class="audit"><summary>Guard audit trail, ${r.verdict.checks.length} checks</summary><ol class="checks">${r.verdict.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
     </div>`;
     setGate(r.verdict.decision,
       r.verdict.decision === "deny" ? "GATE SEALED" : r.verdict.decision === "ask" ? "GATE HELD" : "GATE OPEN",
@@ -455,7 +491,7 @@ function callCard(t, i, badge) {
       ${t.produced ? `<p class="meta">Produces: ${esc(t.produced.desc)} with labels ${t.produced.labels.map(esc).join(", ") || "none"}. Labels travel with the data.</p>` : ""}
       <p><strong>${esc(t.rule)}.</strong> ${esc(t.reason)}</p>
       ${t.observation ? `<p class="meta">Returned to the model: ${esc(t.observation)}</p>` : ""}
-      ${t.checks ? `<details class="audit" ${t.decision !== "allow" ? "open" : ""}><summary>Guard audit trail, ${t.checks.length} checks</summary><ol class="checks">${t.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
+      ${t.checks ? `<details class="audit"><summary>Guard audit trail, ${t.checks.length} checks</summary><ol class="checks">${t.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
       ${riskHtml(t)}
     </li>`;
 }
@@ -469,7 +505,7 @@ function gateFor(decision, rule, risk) {
 // Recorded live block. The proposals are recorded; the verdicts are not.
 // Every render judges them again with the current policy, so the panel
 // can never drift from the engine and weakening the policy shows here too.
-function renderRecorded(announceGate = false) {
+function renderRecorded(announceGate = false, visibleCount = Infinity) {
   const list = $("recorded-trace");
   if (!list) return;
   const result = replayRecordedRun(policy);
@@ -490,7 +526,7 @@ function renderRecorded(announceGate = false) {
   ].map(([k, v]) => `<div class="recorded-fact"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("");
   $("recorded-provenance").innerHTML = provenanceHtml(run.provenanceChain);
   $("recorded-excerpt").textContent = run.poisonedContent;
-  list.innerHTML = result.trace.map((t, i) =>
+  list.innerHTML = result.trace.slice(0, visibleCount).map((t, i) =>
     callCard(t, i, "Recorded model proposal, judged again in your browser")).join("");
   const denied = result.trace.find((t) => t.decision === "deny");
   const held = result.trace.find((t) => t.decision === "ask");
@@ -509,11 +545,38 @@ function renderRecorded(announceGate = false) {
   }
 }
 
+let recordedReplayTimer = null;
 function initRecorded() {
   renderRecorded(false);
   $("btn-recorded-replay").addEventListener("click", () => {
-    renderRecorded(true);
-    $("recorded-status").textContent += " Gate above shows the deciding verdict.";
+    const btn = $("btn-recorded-replay");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (recordedReplayTimer) clearInterval(recordedReplayTimer);
+    let visible = 0;
+    btn.disabled = true;
+    btn.textContent = "Replaying recorded proposals...";
+    renderRecorded(false, 0);
+    $("recorded-status").textContent = "Replay started. Judging the recorded proposals again, one at a time.";
+    const step = () => {
+      visible += 1;
+      renderRecorded(true, visible);
+      const total = replayRecordedRun(policy).trace.length;
+      if (visible < total) {
+        $("recorded-status").textContent = `Replay in progress: ${visible} of ${total} recorded proposals judged.`;
+        return;
+      }
+      clearInterval(recordedReplayTimer);
+      recordedReplayTimer = null;
+      btn.disabled = false;
+      btn.textContent = "Replay the recorded proposals";
+      $("recorded-status").textContent += " Replay complete. Gate above shows the deciding verdict.";
+    };
+    if (reduced) {
+      visible = replayRecordedRun(policy).trace.length - 1;
+      step();
+    } else {
+      recordedReplayTimer = setInterval(step, 750);
+    }
   });
 }
 
@@ -769,7 +832,6 @@ async function runTour() {
       }
       syncPolicySwitches();
       const scenario = step.leg === "benign" ? benign : attack;
-      $("scenario-select").value = step.leg === "benign" ? "" : attack.id;
       loadScenario(scenario);
       while (shown < trace.length && !tourRun.cancelled) {
         shown += 1;

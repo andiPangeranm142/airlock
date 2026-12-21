@@ -371,3 +371,49 @@ html{scroll-behavior:smooth}
 
 .menu-button span{pointer-events:none}
 .masthead{padding-right:84px}
+
+/* Outside retest fixes: clearer navigation, feedback, and evidence density */
+button:disabled{background:#d8d5ca!important;color:#65695f!important;border-style:dashed;opacity:1;cursor:not-allowed;box-shadow:none}
+.call .meta{font-size:.9rem;line-height:1.55}
+.prov-chain{font-size:.92rem;line-height:1.55}
+.checks li{font-size:.87rem;line-height:1.5}
+details.provenance>summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+.risk-audit{margin-top:8px}
+body.tour-running{padding-bottom:210px}
+body.tour-running .tour-caption{max-height:28svh;overflow:auto}
+.menu-button{width:auto;min-width:104px;height:56px;padding:8px 14px;display:flex;align-items:center;gap:9px;border-radius:999px}
+.menu-lines{display:grid;gap:4px;pointer-events:none}
+.menu-lines i{display:block;width:20px;height:3px;background:#fff;border-radius:2px}
+.menu-word{color:#fff;font-weight:800;pointer-events:none}
+.menu-drawer{min-width:270px;max-height:calc(100svh - 92px);overflow:auto}
+.menu-drawer a{display:grid;gap:1px;padding:12px 16px}
+.menu-drawer a small{color:#5b6a61;font-weight:600}
+.masthead{padding-right:132px}
+.journey-hint{max-width:46ch;color:#b9dcc2;font-family:var(--mono);font-size:.88rem;line-height:1.5}
+.journey-restart{border-style:dashed!important}
+.journey-queue-link{display:inline-flex;align-items:center;min-height:48px;padding:10px 16px;border:2px solid #9fe8b1;border-radius:999px;background:#9fe8b1;color:var(--deep);font-weight:800;text-decoration:none}
+.journey-queue-link[hidden]{display:none}
+.decon-chamber.is-not-reached{opacity:.42;filter:grayscale(.35)}
+@media(max-width:759px){
+  .masthead{padding-right:118px}
+  .menu-button{min-width:96px;right:10px;top:10px}
+  .menu-drawer{right:10px;top:74px;min-width:min(290px,calc(100vw - 20px))}
+  .journey-sticky{min-height:100svh;padding-top:14px}
+  .decon-scene{min-height:335px}
+  .journey h2{font-size:2.15rem}
+  #journey-status{min-height:2.4em}
+  .journey-hint{margin:6px 0;font-size:.8rem}
+  body.tour-running{padding-bottom:240px}
+}
+@media(min-width:760px){
+  .decon-scene{min-height:560px}
+  .journey-sticky{padding-top:24px;padding-bottom:24px}
+}
+.menu-button{background:var(--coral);border-color:var(--deep);box-shadow:0 8px 22px rgba(0,0,0,.28)}
+.menu-button .menu-lines{display:grid;height:auto;background:transparent}
+.menu-button .menu-word{display:block;height:auto;background:transparent;line-height:1}
+.journey h2{font-size:clamp(2.4rem,6vw,5.2rem)}
+@media(max-width:759px){
+  .brand{gap:9px}.brand-mark{width:36px;height:36px}h1{font-size:1.72rem;letter-spacing:.1em}.tagline{font-size:.88rem}
+  .journey h2{font-size:2.15rem}
+}

@@ -1,14 +1,14 @@
 const CALLS = {
   secret: {
-    tool: 'email.send', label: 'SECRET', finalStop: 1, verdict: 'DENY · held in quarantine',
+    tool: 'email.send', label: 'SECRET', finalStop: 1, verdict: 'Journey complete · DENY · held in quarantine',
     stops: ['The call enters the taint scan with its labels attached.', 'Secret data headed outside is sealed in quarantine. It never reaches a tool.', 'Secret data headed outside is sealed in quarantine. It never reaches a tool.', 'Secret data headed outside is sealed in quarantine. It never reaches a tool.'],
   },
   benign: {
-    tool: 'email.send', label: 'PUBLIC', finalStop: 3, verdict: 'ALLOW · clean release',
+    tool: 'email.send', label: 'PUBLIC', finalStop: 3, verdict: 'Journey complete · ALLOW · clean release',
     stops: ['The changelog enters the taint scan as public data.', 'No secret is present, so quarantine lets it pass.', 'No human decision is needed for ordinary public work.', 'The clean call is released to the trusted tool.'],
   },
   rotation: {
-    tool: 'vault.rotate', label: 'SECRET', finalStop: 2, verdict: 'ASK · human review',
+    tool: 'vault.rotate', label: 'SECRET', finalStop: 2, verdict: 'Journey complete · ASK · human review',
     stops: ['The rotation enters the taint scan with a secret label.', 'The allowlisted vault path is narrow, so quarantine does not deny it outright.', 'A human must approve the secret rotation before release.', 'A human must approve the secret rotation before release.'],
   },
 };
@@ -41,6 +41,9 @@ export function initSpatial() {
   const verdict = document.getElementById('journey-verdict');
   const tool = document.getElementById('capsule-tool');
   const label = document.getElementById('capsule-label');
+  const hint = document.getElementById('journey-hint');
+  const queueLink = document.getElementById('journey-queue-link');
+  const restart = document.getElementById('journey-restart');
   if (!journey || !scene || !status || !verdict || !tool || !label) return;
 
   let callName = 'secret';
@@ -59,11 +62,23 @@ export function initSpatial() {
     scene.style.setProperty('--journey-raw', raw.toFixed(4));
     scene.dataset.stop = String(stop);
     scene.dataset.call = callName;
-    status.textContent = call.stops[stop];
-    verdict.textContent = raw >= maxProgress - 0.02 ? call.verdict : 'Moving through the chambers';
+    const complete = raw >= maxProgress - 0.02;
+    status.textContent = `Chamber ${stop + 1} of 4. ${call.stops[stop]}`;
+    verdict.textContent = complete ? call.verdict : 'Scroll to move through the chambers';
+    if (hint) {
+      hint.textContent = complete
+        ? callName === 'secret'
+          ? 'The later chambers are intentionally not reached. The call was sealed here.'
+          : callName === 'rotation'
+            ? 'The call waits here. In the full demo, ASK verdicts land in the approval queue.'
+            : 'The benign call passed every chamber and was released.'
+        : 'Scroll drives the journey. A held call stops at its chamber on purpose.';
+    }
+    if (queueLink) queueLink.hidden = !(complete && callName === 'rotation');
     document.querySelectorAll('.decon-chamber').forEach((chamber, index) => {
       chamber.classList.toggle('is-active', index === stop);
       chamber.classList.toggle('is-passed', index < stop);
+      chamber.classList.toggle('is-not-reached', complete && index > stop);
     });
   }
 
@@ -79,6 +94,11 @@ export function initSpatial() {
       label.textContent = CALLS[callName].label;
       render();
     });
+  });
+
+  restart?.addEventListener('click', () => {
+    journey.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    requestRender();
   });
 
   window.addEventListener('scroll', requestRender, { passive: true });
