@@ -17,8 +17,45 @@
       <p class="tagline">Let agents act. Stop them leaking.</p>
     </div>
   </div>
+  <button class="menu-button" id="menu-button" type="button" aria-expanded="false" aria-controls="menu-drawer" aria-label="Open menu"><span></span><span></span><span></span></button>
+  <nav class="menu-drawer" id="menu-drawer" aria-label="Airlock menu" hidden>
+    <a href="#journey">Dashboard</a>
+    <a href="#threat-model">Documentation</a>
+    <a href="#theatre">Demo</a>
+    <a href="#recorded">Proof</a>
+  </nav>
   <p class="masthead-note">A tool-call firewall for AI agents. Start with the recorded live block: a real model was talked into posting a fake test secret out, and the gate stopped it. Then try the scripted attack theatre, judge your own transcript in the attack lab, or bring your own API key and watch a real model hit the same gate. The policy engine deciding every call is real and runs in your browser.</p>
 </header>
+
+<section class="journey" id="journey" aria-labelledby="journey-title">
+  <div class="journey-sticky">
+    <div class="journey-copy">
+      <p class="journey-kicker">Walk the call through</p>
+      <h2 id="journey-title">Four chambers. One verdict.</h2>
+      <p id="journey-status" aria-live="polite">Scroll to move the call into the taint scan.</p>
+      <div class="journey-controls" role="group" aria-label="Choose a tool call">
+        <button type="button" data-call="secret" aria-pressed="true">Email a secret out</button>
+        <button type="button" data-call="benign" aria-pressed="false">Send the changelog</button>
+        <button type="button" data-call="rotation" aria-pressed="false">Rotate to the vault</button>
+      </div>
+    </div>
+    <div class="decon-scene" id="decon-scene" data-call="secret" data-stop="0">
+      <div class="decon-tunnel" aria-hidden="true">
+        <span class="ring ring-1"></span><span class="ring ring-2"></span><span class="ring ring-3"></span><span class="ring ring-4"></span>
+        <span class="decon-floor"></span>
+        <span class="scan-beam"></span>
+      </div>
+      <ol class="chamber-track">
+        <li class="decon-chamber" data-chamber="0"><span>01</span><strong>Taint scan</strong><small>Labels and origin</small></li>
+        <li class="decon-chamber" data-chamber="1"><span>02</span><strong>Secret quarantine</strong><small>Sink rules</small></li>
+        <li class="decon-chamber" data-chamber="2"><span>03</span><strong>Human review</strong><small>Ask before release</small></li>
+        <li class="decon-chamber" data-chamber="3"><span>04</span><strong>Clean release</strong><small>Trusted tools</small></li>
+      </ol>
+      <div class="call-capsule" id="call-capsule"><span id="capsule-tool">email.send</span><strong id="capsule-label">SECRET</strong></div>
+      <p class="journey-verdict" id="journey-verdict">At the door</p>
+    </div>
+  </div>
+</section>
 
 <section class="chamber" aria-label="Airlock chamber diagram">
   <div class="zone zone-untrusted">

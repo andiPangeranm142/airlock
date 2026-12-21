@@ -9,6 +9,7 @@ import { createApprovalQueue, QUEUE_EXAMPLE_TRANSCRIPT } from "./approval-queue.
 import { runLiveAgent, LIVE_OUTCOME_TEXT } from "./live-agent.js";
 import { RECORDED_RUN, replayRecordedRun } from "./recorded-run.js";
 import {
+import { initSpatial } from './spatial.js';
   judgeTranscript, encodeTranscriptHash, decodeTranscriptHash,
   HOSTILE_EXAMPLE, BENIGN_EXAMPLE, ENCODED_EXAMPLE,
 } from "./attack-lab.js";
@@ -814,6 +815,7 @@ function initTour() {
   });
 }
 
+initSpatial();
 initTheatre();
 initRecorded();
 initLive();
