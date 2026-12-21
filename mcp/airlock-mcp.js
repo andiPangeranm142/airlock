@@ -21,7 +21,7 @@ const TOOL_DEFS = [
     description:
       "Judge a proposed agent tool call before it runs. Returns allow, deny, or ask, " +
       "with the rule that fired, a plain language reason, a risk score, and the guard " +
-      "by guard audit trail. Tool names may be Airlock names (email.send) or common " +
+      "by guard audit trail, plus the exposure score parts. Tool names may be Airlock names (email.send) or common " +
       "agent names (send_email, http_post, run_shell, save_note, read_file).",
     inputSchema: {
       type: "object",
@@ -78,6 +78,7 @@ function checkCall(args = {}) {
     rule: verdict.rule,
     reason: verdict.reason,
     risk: verdict.risk,
+    riskBreakdown: verdict.riskBreakdown,
     auditTrail: verdict.checks,
   };
 }

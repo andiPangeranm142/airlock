@@ -298,3 +298,9 @@ body.tour-running .tour-caption {
 .btn-link { display: inline-flex; align-items: center; min-height: 48px; padding: 10px 18px; border: 2px solid var(--ink); border-radius: var(--radius); font-weight: 700; color: var(--ink); text-decoration: none; background: var(--panel-2); }
 .btn-link:hover { background: #e2dfd2; }
 @media (min-width: 760px) { .recorded-meta { grid-template-columns: 1fr 1fr; } }
+
+.prov-steps { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 4px; }
+.prov-steps li { overflow-wrap: anywhere; }
+.full-provenance { margin-top: 12px; }
+.risk-detail { line-height: 1.45; }
+.recorded-meta .recorded-fact:nth-child(-n+4) { border-color: var(--ink); }

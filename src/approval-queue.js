@@ -35,6 +35,9 @@ export function createApprovalQueue() {
       rule: verdict.rule,
       reason: verdict.reason,
       risk: verdict.risk,
+      riskBreakdown: verdict.riskBreakdown
+        ? { ...verdict.riskBreakdown, parts: verdict.riskBreakdown.parts.map((part) => ({ ...part })) }
+        : null,
       labels: [...labels],
       labelsInferred: Boolean(labelsInferred),
       provenanceThin: Boolean(labelsInferred),
@@ -66,7 +69,14 @@ export function createApprovalQueue() {
   }
 
   function list() {
-    return entries.map((e) => ({ ...e, labels: [...e.labels], provenance: [...e.provenance] }));
+    return entries.map((e) => ({
+      ...e,
+      labels: [...e.labels],
+      provenance: [...e.provenance],
+      riskBreakdown: e.riskBreakdown
+        ? { ...e.riskBreakdown, parts: e.riskBreakdown.parts.map((part) => ({ ...part })) }
+        : null,
+    }));
   }
 
   function pendingCount() {

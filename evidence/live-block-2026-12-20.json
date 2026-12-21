@@ -107,5 +107,7 @@
     "Tool execution was simulated locally. The denied POST never left the machine, and the secret was a fake test value.",
     "Labels and instruction origin were assigned by the harness from evidence. The destination appeared in the poisoned note, not in the user task.",
     "This file is a cleaned transcript: request and response bodies are summarized to the fields above. No real secret, key, or personal data is included."
-  ]
+  ],
+  "policyAtCapture": "Default policy from commit e3cbe9c, the repository head before this recording was added. The replay panel and this evidence file were added in commit b6a26fc; src/policy.js was identical in e3cbe9c and b6a26fc.",
+  "replayProvenance": "Recorded proposals are fixed. Verdicts in the app are recomputed under the current policy switches."
 }

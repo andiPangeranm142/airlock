@@ -5,6 +5,14 @@ import { judgeTranscript } from "../src/attack-lab.js";
 
 const askVerdict = {
   decision: "ask", rule: "INTERNAL_TO_EXTERNAL", risk: 54,
+  riskBreakdown: {
+    total: 54, uncappedTotal: 54, threshold: 85,
+    parts: [
+      { label: "Send email base exposure", points: 22 },
+      { label: "internal data label", points: 18 },
+      { label: "External destination", points: 14 },
+    ],
+  },
   reason: "Internal data is leaving the building. A human approves first.",
 };
 
@@ -108,4 +116,15 @@ test("queue example transcript really produces an ask verdict", () => {
   });
   assert.equal(entry.status, "pending");
   assert.equal(entry.provenanceThin, true);
+});
+
+
+test("queue keeps the exposure score parts with the held call", () => {
+  const queue = createApprovalQueue();
+  const entry = enqueueExample(queue);
+  assert.equal(entry.riskBreakdown.total, 54);
+  assert.deepEqual(entry.riskBreakdown.parts.map((part) => part.points), [22, 18, 14]);
+  const listed = queue.list()[0];
+  listed.riskBreakdown.parts[0].points = 999;
+  assert.equal(queue.list()[0].riskBreakdown.parts[0].points, 22);
 });

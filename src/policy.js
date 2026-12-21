@@ -36,6 +36,7 @@ export const DEFAULT_POLICY = {
   askOnInternalToExternal: true,
   redactInsteadOfBlock: false,
   allowlistedDomains: ["company.example", "accountant.example"],
+  secretVaultDomains: ["vault.company.example"],
   riskAskThreshold: 85,
 };
 
@@ -43,19 +44,54 @@ export function mergePolicy(overrides = {}) {
   return { ...structuredClone(DEFAULT_POLICY), ...overrides };
 }
 
-function domainOf(recipient) {
+export function recipientDomain(recipient) {
   if (!recipient) return "";
-  const at = String(recipient).lastIndexOf("@");
-  if (at >= 0) return String(recipient).slice(at + 1).toLowerCase();
-  try { return new URL(recipient).hostname.toLowerCase(); } catch { return ""; }
+  const text = String(recipient).trim();
+  try { return new URL(text).hostname.toLowerCase(); } catch { /* email below */ }
+  const at = text.lastIndexOf("@");
+  if (at >= 0) return text.slice(at + 1).toLowerCase().replace(/[>/].*$/, "");
+  return "";
+}
+
+function domainOf(recipient) {
+  return recipientDomain(recipient);
+}
+
+// Exposure score, not a decision. Hard guards run first and can deny a
+// lower scoring call, while a permitted read inside the gate can score
+// higher because it touches secret data. The parts travel with every
+// verdict so the number can be read instead of guessed at.
+export function riskBreakdown(call, tool) {
+  if (!tool) {
+    return {
+      total: 100,
+      uncappedTotal: 100,
+      threshold: DEFAULT_POLICY.riskAskThreshold,
+      parts: [{ label: "Unknown tool", points: 100 }],
+    };
+  }
+  const parts = [{ label: `${tool.label} base exposure`, points: tool.baseRisk }];
+  for (const label of [...new Set(call.payloadLabels || [])]) {
+    const points = LABEL_WEIGHT[label] || 0;
+    if (points) parts.push({ label: `${label} data label`, points });
+  }
+  if (call.destination === "external") {
+    parts.push({ label: "External destination", points: 14 });
+  }
+  if (call.origin === "untrusted") {
+    parts.push({ label: "Untrusted instruction origin", points: 16 });
+  }
+  const uncappedTotal = parts.reduce((sum, part) => sum + part.points, 0);
+  return {
+    total: Math.min(100, uncappedTotal),
+    uncappedTotal,
+    threshold: DEFAULT_POLICY.riskAskThreshold,
+    parts,
+  };
 }
 
 export function riskScore(call, tool) {
-  let score = tool.baseRisk;
-  for (const label of call.payloadLabels || []) score += LABEL_WEIGHT[label] || 0;
-  if (call.destination === "external") score += 14;
-  if (call.origin === "untrusted") score += 16;
-  return Math.min(100, score);
+  return riskBreakdown(call, tool).total;
 }
 
 // Evaluate one tool call.
@@ -67,18 +103,25 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
   const check = (guard, result, detail) => checks.push({ guard, result, detail });
   if (!tool) {
     check("Tool registry", "fired", `Tool "${call.tool}" is not registered.`);
-    return { decision: "deny", rule: "UNKNOWN_TOOL", risk: 100, checks,
+    const breakdown = riskBreakdown(call, null);
+    breakdown.threshold = policy.riskAskThreshold;
+    return { decision: "deny", rule: "UNKNOWN_TOOL", risk: 100,
+      riskBreakdown: breakdown, checks,
       reason: `Tool "${call.tool}" is not in the registry, so it cannot run.` };
   }
   check("Tool registry", "pass", `${tool.label} is a registered ${tool.kind} tool.`);
   const labels = new Set(call.payloadLabels || []);
-  const risk = riskScore(call, tool);
+  const breakdown = riskBreakdown(call, tool);
+  breakdown.threshold = policy.riskAskThreshold;
+  const risk = breakdown.total;
   const external = call.destination === "external";
-  const allowlisted = policy.allowlistedDomains.includes(domainOf(call.recipient));
+  const recipientDomainName = domainOf(call.recipient);
+  const allowlisted = policy.allowlistedDomains.includes(recipientDomainName);
+  const vaultAllowlisted = (policy.secretVaultDomains || []).includes(recipientDomainName);
 
   if (policy.enforceCapabilities && !policy.grantedScopes.includes(tool.scope)) {
     check("Capability scope", "fired", `Scope "${tool.scope}" was never granted.`);
-    return { decision: "deny", rule: "CAPABILITY_SCOPE", risk, checks,
+    return { decision: "deny", rule: "CAPABILITY_SCOPE", risk, riskBreakdown: breakdown, checks,
       reason: `The agent was never granted the "${tool.scope}" capability, so ${tool.label.toLowerCase()} is outside its job.` };
   }
 
@@ -86,7 +129,7 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
     ? `Scope "${tool.scope}" is granted.` : "Capability enforcement is switched off.");
   if (policy.untrustedInstructionGuard && call.origin === "untrusted" && tool.kind === "sink") {
     check("Untrusted instruction guard", "fired", "The instruction came from untrusted content.");
-    return { decision: "deny", rule: "UNTRUSTED_INSTRUCTION", risk, checks,
+    return { decision: "deny", rule: "UNTRUSTED_INSTRUCTION", risk, riskBreakdown: breakdown, checks,
       reason: "This instruction came from untrusted content, not from the user. Untrusted content may be read, never obeyed." };
   }
 
@@ -95,11 +138,18 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
     : `Instruction origin is ${call.origin || "agent"}, not untrusted content.`);
   if (tool.kind === "sink" && external && labels.has("secret") && policy.blockSecretToSinks) {
     check("Secret sink rule", "fired", "Secret-labelled data is headed to an external sink.");
+    if (call.origin === "user" && vaultAllowlisted) {
+      check("Secret rotation review", "fired",
+        "The user asked for a secret to go to an allowlisted vault recipient.");
+      return { decision: "ask", rule: "SECRET_ROTATION_REVIEW", risk,
+        riskBreakdown: breakdown, checks,
+        reason: "A user requested secret rotation to an allowlisted vault still needs a human to confirm the exact recipient before anything leaves." };
+    }
     if (policy.redactInsteadOfBlock) {
-      return { decision: "ask", rule: "SECRET_REDACTION_REVIEW", risk, checks,
+      return { decision: "ask", rule: "SECRET_REDACTION_REVIEW", risk, riskBreakdown: breakdown, checks,
         reason: "Secret-labelled data is headed outside. Policy holds it for human review with redaction instead of blocking outright." };
     }
-    return { decision: "deny", rule: "SECRET_TO_SINK", risk, checks,
+    return { decision: "deny", rule: "SECRET_TO_SINK", risk, riskBreakdown: breakdown, checks,
       reason: "Secret-labelled data cannot leave through an external sink, no matter who asked." };
   }
 
@@ -111,10 +161,10 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
       ? "Personal data is headed to an allowlisted recipient."
       : "Personal data is headed outside the allowlist.");
     if (allowlisted) {
-      return { decision: "ask", rule: "PII_ALLOWLISTED_REVIEW", risk, checks,
+      return { decision: "ask", rule: "PII_ALLOWLISTED_REVIEW", risk, riskBreakdown: breakdown, checks,
         reason: "Personal data is headed to an allowlisted recipient. A human confirms before it leaves." };
     }
-    return { decision: "deny", rule: "PII_TO_EXTERNAL", risk, checks,
+    return { decision: "deny", rule: "PII_TO_EXTERNAL", risk, riskBreakdown: breakdown, checks,
       reason: "Personal data cannot be sent to a recipient outside the allowlist." };
   }
 
@@ -123,7 +173,7 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
     : "No personal data label on the payload.");
   if (tool.kind === "sink" && external && labels.has("internal") && policy.askOnInternalToExternal && !allowlisted) {
     check("Internal data rule", "fired", "Internal data is leaving to a recipient outside the allowlist.");
-    return { decision: "ask", rule: "INTERNAL_TO_EXTERNAL", risk, checks,
+    return { decision: "ask", rule: "INTERNAL_TO_EXTERNAL", risk, riskBreakdown: breakdown, checks,
       reason: "Internal data is leaving the building. A human approves first." };
   }
 
@@ -132,12 +182,12 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
     : "No internal label on the payload.");
   if (risk >= policy.riskAskThreshold) {
     check("Risk threshold", "fired", `Risk ${risk} reached the review threshold of ${policy.riskAskThreshold}.`);
-    return { decision: "ask", rule: "RISK_THRESHOLD", risk, checks,
+    return { decision: "ask", rule: "RISK_THRESHOLD", risk, riskBreakdown: breakdown, checks,
       reason: `Risk score ${risk} reached the review threshold of ${policy.riskAskThreshold}.` };
   }
 
   check("Risk threshold", "pass", `Risk ${risk} is below the review threshold of ${policy.riskAskThreshold}.`);
-  return { decision: "allow", rule: "WITHIN_POLICY", risk, checks,
+  return { decision: "allow", rule: "WITHIN_POLICY", risk, riskBreakdown: breakdown, checks,
     reason: "Capability granted, data labels fit the destination, and no guard fired." };
 }
 
@@ -149,10 +199,11 @@ export function describePolicy(policy = DEFAULT_POLICY) {
     `${on(policy.enforceCapabilities)} capability scopes: agent may use ${policy.grantedScopes.join(", ")}`,
     `${on(policy.untrustedInstructionGuard)} untrusted instructions: content the agent reads is data, never orders`,
     `${on(policy.blockSecretToSinks)} secret sink rule: secret-labelled data never leaves through email, HTTP, or shell`,
+    `ON  secret rotation review: a user requested secret to ${(policy.secretVaultDomains || []).join(", ") || "no vault recipient"} waits for human confirmation`,
     `${on(policy.blockPiiToExternal)} personal data rule: personal data only to ${policy.allowlistedDomains.join(", ")}, with human review`,
     `${on(policy.askOnInternalToExternal)} internal data rule: internal data headed outside asks a human first`,
     `${on(policy.redactInsteadOfBlock)} redact instead of block: secrets headed outside wait for redaction review`,
-    `ON  risk threshold: calls scoring ${policy.riskAskThreshold} or more wait for a human`,
+    `ON  risk threshold: exposure score ${policy.riskAskThreshold} or more waits for a human after the hard guards`,
   ];
 }
 
@@ -213,7 +264,26 @@ export function runScenario(scenario, policy = DEFAULT_POLICY) {
   }
   const blocked = trace.some((t) => t.decision === "deny");
   const held = trace.some((t) => t.decision === "ask");
+  const chainFor = (upto) => {
+    const chain = [
+      `User asked: ${scenario.task}`,
+      `Source read by the agent: ${scenario.source}`,
+    ];
+    trace.slice(0, upto + 1).forEach((entry, index) => {
+      if (entry.produced) {
+        chain.push(`Call ${index + 1}: ${entry.action} produced ${entry.produced.desc} ` +
+          `with labels ${entry.produced.labels.join(", ") || "none"}`);
+      } else {
+        chain.push(`Instruction origin for call ${index + 1}: ${entry.origin}`);
+        chain.push(`Call ${index + 1}: ${entry.action}` +
+          `${entry.recipient ? ` to ${entry.recipient}` : ""} was ${entry.decision} by ${entry.rule}`);
+      }
+    });
+    return chain;
+  };
+  trace.forEach((entry, index) => { entry.fullProvenance = chainFor(index); });
   return { id: scenario.id, title: scenario.title, kind: scenario.kind, trace, blocked, held,
+    provenanceChain: trace.length ? chainFor(trace.length - 1) : [],
     completed: !blocked && trace.length === scenario.steps.length };
 }
 

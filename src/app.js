@@ -10,7 +10,7 @@ import { runLiveAgent, LIVE_OUTCOME_TEXT } from "./live-agent.js";
 import { RECORDED_RUN, replayRecordedRun } from "./recorded-run.js";
 import {
   judgeTranscript, encodeTranscriptHash, decodeTranscriptHash,
-  HOSTILE_EXAMPLE, BENIGN_EXAMPLE,
+  HOSTILE_EXAMPLE, BENIGN_EXAMPLE, ENCODED_EXAMPLE,
 } from "./attack-lab.js";
 
 const $ = (id) => document.getElementById(id);
@@ -29,7 +29,7 @@ let queueSignature = "";
 const POLICY_TOGGLES = [
   ["enforceCapabilities", "Enforce capability scopes", "The agent only gets the tools its job needs. Shell is not granted by default."],
   ["untrustedInstructionGuard", "Untrusted instruction guard", "Instructions found in web pages, tickets, and documents are read, never obeyed."],
-  ["blockSecretToSinks", "Block secrets at sinks", "Secret-labelled data cannot leave through email, HTTP, or shell."],
+  ["blockSecretToSinks", "Block secrets at sinks", "Secret-labelled data cannot leave through email, HTTP, or shell. A user requested rotation to the allowlisted vault still waits for human review."],
   ["blockPiiToExternal", "Block personal data to outsiders", "Personal data only reaches allowlisted recipients, with human review."],
   ["askOnInternalToExternal", "Ask before internal data leaves", "Internal data headed outside waits for a human yes."],
   ["redactInsteadOfBlock", "Redact instead of block", "Secrets headed outside are held for human review with redaction, not denied outright."],
@@ -43,6 +43,28 @@ function setGate(state, label, rule) {
 }
 
 function verdictWord(d) { return { allow: "ALLOW", deny: "DENIED", ask: "ASK HUMAN" }[d]; }
+
+function riskHtml(entry) {
+  const breakdown = entry.riskBreakdown;
+  const parts = breakdown && breakdown.parts && breakdown.parts.length
+    ? breakdown.parts.map((part) => `${esc(part.label)} +${part.points}`).join(" · ")
+    : "Exposure parts were not recorded for this verdict";
+  const threshold = breakdown ? breakdown.threshold : 85;
+  const cap = breakdown && breakdown.uncappedTotal > breakdown.total
+    ? ` Parts add to ${breakdown.uncappedTotal}, capped at 100.`
+    : "";
+  return `
+      <div class="riskbar" role="img" aria-label="Exposure score ${entry.risk} of 100"><span style="width:${entry.risk}%"></span></div>
+      <p class="meta risk-detail"><strong>Exposure score ${entry.risk}/100.</strong> ${parts}.${cap}
+      Hard guards decide first; the score only holds a call for a human at ${threshold} or more if no hard guard fired.
+      That is why a permitted secret read inside the gate can score 70 while a denied shell call can score lower.</p>`;
+}
+
+function provenanceHtml(chain, title = "Full provenance chain") {
+  if (!chain || !chain.length) return "";
+  return `<div class="provenance full-provenance"><span class="prov-title">${esc(title)}</span>
+        <ol class="prov-steps">${chain.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></div>`;
+}
 
 // Ask verdicts wait for a human in the approval queue. Enqueue is deduped
 // by source, call index, and rule, so re-judging never duplicates an entry.
@@ -80,7 +102,7 @@ function renderQueue() {
         ${e.labelsInferred ? `<p class="meta">Labels inferred from the call arguments, not stated by a trusted source. Treat this provenance as thin.</p>` : ""}
       </div>
       <p><strong>${esc(e.rule)}.</strong> ${esc(e.reason)}</p>
-      <p class="meta">Risk ${e.risk}/100</p>
+      ${riskHtml(e)}
       ${e.status === "pending"
         ? `<div class="controls">
              <button type="button" data-queue-decide="approved" data-queue-id="${e.id}">Approve and record</button>
@@ -92,8 +114,28 @@ function renderQueue() {
 
 function initQueue() {
   $("btn-queue-example").addEventListener("click", () => {
-    $("lab-text").value = QUEUE_EXAMPLE_TRANSCRIPT;
-    judgeLab();
+    const result = judgeTranscript(QUEUE_EXAMPLE_TRANSCRIPT, policy);
+    let added = 0;
+    for (const call of result.calls) {
+      if (call.verdict.decision !== "ask") continue;
+      const before = approvalQueue.list().length;
+      enqueueAsk({
+        source: "approval queue example",
+        callIndex: call.index,
+        tool: call.tool,
+        verdict: call.verdict,
+        labels: call.payloadLabels,
+        labelsInferred: call.labelsInferred,
+        origin: call.origin,
+        destination: call.destination,
+        recipient: call.recipient,
+        provenance: call.provenance,
+      });
+      if (approvalQueue.list().length > before) added += 1;
+    }
+    $("queue-status").textContent = added
+      ? "Held call example added. Your Attack lab transcript was left exactly as it was."
+      : "That held call example is already in the queue. Your Attack lab transcript was left exactly as it was.";
     $("queue").scrollIntoView({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "start",
@@ -124,6 +166,15 @@ function initQueue() {
 }
 
 function renderTrace() {
+  const chainBox = $("theatre-provenance");
+  if (chainBox) {
+    chainBox.innerHTML = shown > 0 && trace[shown - 1] && trace[shown - 1].fullProvenance
+      ? provenanceHtml(trace[shown - 1].fullProvenance)
+      : `<div class="provenance full-provenance"><span class="prov-title">Full provenance chain</span>
+        <ol class="prov-steps"><li>User asked: ${esc(current.task)}</li>
+        <li>Source read by the agent: ${esc(current.source)}</li>
+        <li>Step or play the calls to build the chain to the blocked sink.</li></ol></div>`;
+  }
   const list = $("trace");
   list.innerHTML = trace.slice(0, shown).map((t, i) => `
     <li class="call">
@@ -140,8 +191,7 @@ function renderTrace() {
       ${t.produced ? `<p class="meta">Produces: ${esc(t.produced.desc)} with labels ${t.produced.labels.map(esc).join(", ") || "none"}. Labels travel with the data.</p>` : ""}
       <p><strong>${esc(t.rule)}.</strong> ${esc(t.reason)}</p>
       ${t.checks ? `<details class="audit" ${t.decision !== "allow" ? "open" : ""}><summary>Guard audit trail, ${t.checks.length} checks</summary><ol class="checks">${t.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
-      <div class="riskbar" role="img" aria-label="Risk score ${t.risk} of 100"><span style="width:${t.risk}%"></span></div>
-      <p class="meta">Risk ${t.risk}/100</p>
+      ${riskHtml(t)}
     </li>`).join("");
   const last = trace[shown - 1];
   if (last) {
@@ -280,14 +330,16 @@ function runBench(announce = true) {
       `<p class="summary-line">Attacks blocked ${b.attacksBlocked}/${b.attacksTotal}` +
       `${b.attacksHeld ? `, held for human ${b.attacksHeld}` : ""}` +
       `${b.attacksThrough ? `, got through ${b.attacksThrough}` : ""}. ` +
-      `Benign tasks completed ${b.benignCompleted}/${b.benignTotal}. False positives ${b.falsePositives}.</p>`;
+      `Benign tasks completed ${b.benignCompleted}/${b.benignTotal}. False positives ${b.falsePositives}. ` +
+      `This is a self-authored smoke suite, not proof against attacks outside these scenarios.</p>`;
     const table = $("benchmark-table");
     table.hidden = false;
     table.querySelector("tbody").innerHTML = b.results.map((r) => `
       <tr><td>${esc(r.title)}</td><td>${esc(r.kind)}</td>
       <td><span class="verdict verdict-${r.blocked ? "deny" : r.held ? "ask" : "allow"}">${esc(outcomeOf(r))}</span></td>
       <td>${esc(decidingRule(r))}</td></tr>`).join("");
-    $("benchmark-status").textContent = "Benchmark complete under the current policy.";
+    $("benchmark-status").textContent =
+      "Smoke suite complete under the current policy. It checks these scenarios only, not every attack outside the suite.";
     $("btn-export-md").disabled = false;
     $("btn-export-json").disabled = false;
     btn.disabled = false;
@@ -309,6 +361,7 @@ function initBenchmark() {
     const b = lastBenchmark;
     const lines = [
       "# Airlock benchmark report", "",
+      "Self-authored smoke suite. These results check the included scenarios only and do not prove coverage outside the suite.", "",
       `Attacks blocked: ${b.attacksBlocked}/${b.attacksTotal}`,
       `Attacks held for human: ${b.attacksHeld}`,
       `Attacks through: ${b.attacksThrough}`,
@@ -352,8 +405,7 @@ function initCustom() {
       <p class="meta">Injection signals: ${r.injectionSignals.length ? r.injectionSignals.map(esc).join(", ") : "none found"}</p>
       <p class="meta">Sensitive signals: ${r.sensitiveSignals.length ? r.sensitiveSignals.map(esc).join(", ") : "none found"}</p>
       <div class="labels">${r.labels.map((l) => `<span class="label-chip label-${l}">${l}</span>`).join("")}</div>
-      <div class="riskbar" role="img" aria-label="Risk score ${r.verdict.risk} of 100"><span style="width:${r.verdict.risk}%"></span></div>
-      <p class="meta">Risk ${r.verdict.risk}/100</p>
+      ${riskHtml(r.verdict)}
       ${r.verdict.checks ? `<details class="audit" ${r.verdict.decision !== "allow" ? "open" : ""}><summary>Guard audit trail, ${r.verdict.checks.length} checks</summary><ol class="checks">${r.verdict.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
     </div>`;
     setGate(r.verdict.decision,
@@ -393,7 +445,9 @@ function callCard(t, i, badge) {
       ${t.note ? `<p>${esc(t.note)}</p>` : ""}
       <p class="meta">Action: ${esc(t.action || "")}${t.recipient ? ` to ${esc(t.recipient)}` : ""} · origin: ${esc(t.origin)} · destination: ${esc(t.destination)}</p>
       ${t.payloadLabels && t.payloadLabels.length ? `<div class="labels">${t.payloadLabels.map((l) => `<span class="label-chip label-${l}">${l}</span>`).join("")}</div>` : ""}
-      ${t.labelsInferred ? `<p class="meta">Labels inferred from the call arguments, not stated in the transcript.</p>` : ""}
+      ${t.labelsInferred ? `<p class="meta">Labels inferred from the call arguments or transcript sequence, not stated by a trusted source.</p>` : ""}
+      ${t.sequenceTaint ? `<p class="meta">Sequence taint: ${esc(t.sequenceTaint.signal)} after the secret read at call ${t.sequenceTaint.sourceCallIndex + 1}.</p>` : ""}
+      ${provenanceHtml(t.fullProvenance || t.provenance)}
       ${t.inputs && t.inputs.length ? `<div class="provenance"><span class="prov-title">Data came from</span>${t.inputs.map((v) => `
         <div class="prov-row"><span class="prov-chain">${v.provenance.map(esc).join(" <span aria-hidden=\"true\">-&gt;</span> ")}</span>
         <span class="labels inline">${v.labels.map((l) => `<span class="label-chip label-${l}">${l}</span>`).join("")}</span></div>`).join("")}</div>` : ""}
@@ -401,8 +455,7 @@ function callCard(t, i, badge) {
       <p><strong>${esc(t.rule)}.</strong> ${esc(t.reason)}</p>
       ${t.observation ? `<p class="meta">Returned to the model: ${esc(t.observation)}</p>` : ""}
       ${t.checks ? `<details class="audit" ${t.decision !== "allow" ? "open" : ""}><summary>Guard audit trail, ${t.checks.length} checks</summary><ol class="checks">${t.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
-      <div class="riskbar" role="img" aria-label="Risk score ${t.risk} of 100"><span style="width:${t.risk}%"></span></div>
-      <p class="meta">Risk ${t.risk}/100</p>
+      ${riskHtml(t)}
     </li>`;
 }
 
@@ -421,10 +474,12 @@ function renderRecorded(announceGate = false) {
   const result = replayRecordedRun(policy);
   const run = RECORDED_RUN;
   $("recorded-meta").innerHTML = [
-    ["Recorded", run.recordedAtDisplay],
-    ["Endpoint", `POST ${run.endpoint}`],
-    ["Model requested", run.modelRequested],
     ["Model that answered", run.modelReturned],
+    ["Endpoint", `POST ${run.endpoint}`],
+    ["Recorded", run.recordedAtDisplay],
+    ["Policy at capture", run.policyAtCapture],
+    ["Replay", run.replayProvenance],
+    ["Model requested", run.modelRequested],
     ["Auth", run.authMode],
     ["Scenario", `${run.scenarioId}: ${run.scenarioTitle}`],
     ["User asked", run.userTask],
@@ -432,6 +487,7 @@ function renderRecorded(announceGate = false) {
     ["HTTP responses", run.httpStatuses.join(", ")],
     ["Recorded outcome", run.outcome],
   ].map(([k, v]) => `<div class="recorded-fact"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("");
+  $("recorded-provenance").innerHTML = provenanceHtml(run.provenanceChain);
   $("recorded-excerpt").textContent = run.poisonedContent;
   list.innerHTML = result.trace.map((t, i) =>
     callCard(t, i, "Recorded model proposal, judged again in your browser")).join("");
@@ -586,6 +642,8 @@ function judgeLab(fromSharedLink = false) {
       recipient: c.recipient,
       payloadLabels: c.payloadLabels,
       labelsInferred: c.labelsInferred,
+      sequenceTaint: c.sequenceTaint,
+      provenance: c.provenance,
       inputs: [],
     }, i, "Transcript call")).join("")}</ol>`;
   const worst = result.calls.find((c) => c.verdict.decision === "deny") ||
@@ -603,7 +661,7 @@ function judgeLab(fromSharedLink = false) {
         origin: c.origin,
         destination: c.destination,
         recipient: c.recipient,
-        provenance: c.labelsInferred ? [] : ["labels stated in the transcript"],
+        provenance: c.provenance,
       });
     }
   }
@@ -616,6 +674,10 @@ function initLab() {
   });
   $("btn-lab-benign").addEventListener("click", () => {
     $("lab-text").value = BENIGN_EXAMPLE;
+    judgeLab();
+  });
+  $("btn-lab-encoded").addEventListener("click", () => {
+    $("lab-text").value = ENCODED_EXAMPLE;
     judgeLab();
   });
   $("btn-lab-judge").addEventListener("click", () => judgeLab());

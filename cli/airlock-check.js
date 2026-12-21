@@ -78,6 +78,11 @@ function main(argv) {
     decision: call.verdict.decision,
     rule: call.verdict.rule,
     risk: call.verdict.risk,
+    riskBreakdown: call.verdict.riskBreakdown,
+    sequenceTaint: call.sequenceTaint
+      ? { signal: call.sequenceTaint.signal, sourceCall: call.sequenceTaint.sourceCallIndex + 1 }
+      : null,
+    provenance: call.provenance,
     labels: call.payloadLabels,
     labelsInferred: call.labelsInferred,
     origin: call.origin,
@@ -98,7 +103,8 @@ function main(argv) {
         `${word} ${call.tool} rule=${call.rule} risk=${call.risk} ` +
         `labels=${call.labels.join(",") || "none"}` +
         `${call.labelsInferred ? " (inferred)" : ""} ` +
-        `origin=${call.origin} destination=${call.destination}\n`);
+        `origin=${call.origin} destination=${call.destination}` +
+        `${call.sequenceTaint ? ` sequence-taint=${call.sequenceTaint.signal}` : ""}\n`);
     }
     const s = result.summary;
     process.stdout.write(

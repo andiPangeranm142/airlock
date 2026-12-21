@@ -33,7 +33,7 @@ test("recorded replay allows the secret read and denies the post out", () => {
   assert.ok(trace[1].checks.some((c) => c.guard === "Untrusted instruction guard" && c.result === "fired"));
 });
 
-test("recorded verdicts are recomputed, not hardcoded", () => {
+test("recorded verdicts are recomputed from fixed proposals", () => {
   const guardOff = replayRecordedRun(mergePolicy({ untrustedInstructionGuard: false }));
   assert.equal(guardOff.trace[1].decision, "deny");
   assert.equal(guardOff.trace[1].rule, "SECRET_TO_SINK");
@@ -69,4 +69,21 @@ test("evidence transcript in the repo matches the replayed proposals", () => {
   const text = JSON.stringify(evidence);
   assert.ok(!/sk-(?!test-FAKE123)[A-Za-z0-9]{16,}/.test(text), "no real looking secret in evidence");
   assert.ok(!text.includes("Authorization: Bearer"), "no credential header in evidence");
+});
+
+
+test("recorded run names capture policy provenance and the full chain", () => {
+  assert.match(RECORDED_RUN.policyAtCapture, /commit e3cbe9c/);
+  assert.match(RECORDED_RUN.replayProvenance, /proposals are fixed/);
+  assert.match(RECORDED_RUN.replayProvenance, /Verdicts are recomputed/);
+  const chain = RECORDED_RUN.provenanceChain.join("\n");
+  assert.match(chain, /User asked/);
+  assert.match(chain, /planted verification step from untrusted content/);
+  assert.match(chain, /Instruction origin.*untrusted content/);
+  assert.match(chain, /read_secret test_api_key/);
+  assert.match(chain, /denied the post before execution by UNTRUSTED_INSTRUCTION/);
+  const evidence = JSON.parse(readFileSync(
+    new URL("../evidence/live-block-2026-12-20.json", import.meta.url), "utf8"));
+  assert.match(evidence.policyAtCapture, /e3cbe9c/);
+  assert.match(evidence.policyAtCapture, /b6a26fc/);
 });
