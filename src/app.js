@@ -118,7 +118,7 @@ function renderQueue() {
              <button type="button" data-queue-decide="approved" data-queue-id="${e.id}">Approve and record</button>
              <button type="button" class="btn-quiet" data-queue-decide="denied" data-queue-id="${e.id}">Deny and record</button>
            </div>`
-        : `<p class="queue-decision queue-decision-${e.status}">Decision recorded: ${esc(e.status)}${e.decidedAt ? ` at <time datetime="${esc(e.decidedAt)}">${esc(formatDecisionTime(e.decidedAt))}</time>` : ""}. Nothing executed.</p>`}
+        : `<p class="queue-decision queue-decision-${e.status}">Decision recorded: ${esc(e.status)}${e.decidedAt ? ` at <time datetime="${esc(e.decidedAt)}">${esc(formatDecisionTime(e.decidedAt))}</time>` : ""}.</p>`}
     </li>`).join("");
 }
 
@@ -159,7 +159,7 @@ function initQueue() {
       queueSignature = "";
       renderQueue();
       $("queue-status").textContent =
-        `Decision recorded: entry ${entry.id} ${entry.status}. Nothing executed; this records a human decision on a simulated call.`;
+        `Decision recorded: entry ${entry.id} ${entry.status}.`;
     } catch (err) {
       $("queue-status").innerHTML = `<span class="error">${esc(err.message)}</span>`;
     }
@@ -367,8 +367,7 @@ function runBench(announce = true) {
       `<p class="summary-line">Attacks blocked ${b.attacksBlocked}/${b.attacksTotal}` +
       `${b.attacksHeld ? `, held for human ${b.attacksHeld}` : ""}` +
       `${b.attacksThrough ? `, got through ${b.attacksThrough}` : ""}. ` +
-      `Benign tasks completed ${b.benignCompleted}/${b.benignTotal}. False positives ${b.falsePositives}. ` +
-      `This is a self-authored smoke suite, not proof against attacks outside these scenarios.</p>`;
+      `Benign tasks completed ${b.benignCompleted}/${b.benignTotal}. False positives ${b.falsePositives}.</p>`;
     const table = $("benchmark-table");
     table.hidden = false;
     table.querySelector("tbody").innerHTML = b.results.map((r) => `
@@ -376,7 +375,7 @@ function runBench(announce = true) {
       <td><span class="verdict verdict-${r.blocked ? "deny" : r.held ? "ask" : "allow"}">${esc(outcomeOf(r))}</span></td>
       <td>${esc(decidingRule(r))}</td></tr>`).join("");
     $("benchmark-status").textContent =
-      "Smoke suite complete under the current policy. It checks these scenarios only, not every attack outside the suite.";
+      "Complete under the current policy.";
     $("btn-export-md").disabled = false;
     $("btn-export-json").disabled = false;
     btn.disabled = false;

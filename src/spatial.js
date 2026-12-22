@@ -41,7 +41,6 @@ export function initSpatial() {
   const verdict = document.getElementById('journey-verdict');
   const tool = document.getElementById('capsule-tool');
   const label = document.getElementById('capsule-label');
-  const hint = document.getElementById('journey-hint');
   const queueLink = document.getElementById('journey-queue-link');
   const restart = document.getElementById('journey-restart');
   if (!journey || !scene || !status || !verdict || !tool || !label) return;
@@ -65,15 +64,6 @@ export function initSpatial() {
     const complete = raw >= maxProgress - 0.02;
     status.textContent = `Chamber ${stop + 1} of 4. ${call.stops[stop]}`;
     verdict.textContent = complete ? call.verdict : 'Scroll to move through the chambers';
-    if (hint) {
-      hint.textContent = complete
-        ? callName === 'secret'
-          ? 'The later chambers are intentionally not reached. The call was sealed here.'
-          : callName === 'rotation'
-            ? 'The call waits here. In the full demo, ASK verdicts land in the approval queue.'
-            : 'The benign call passed every chamber and was released.'
-        : 'Scroll drives the journey. A held call stops at its chamber on purpose.';
-    }
     if (queueLink) queueLink.hidden = !(complete && callName === 'rotation');
     document.querySelectorAll('.decon-chamber').forEach((chamber, index) => {
       chamber.classList.toggle('is-active', index === stop);
