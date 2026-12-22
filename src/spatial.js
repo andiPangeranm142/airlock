@@ -55,16 +55,22 @@ export function initSpatial() {
     const raw = Math.min(1, Math.max(0, -rect.top / travel));
     const call = CALLS[callName];
     const maxProgress = call.finalStop / 3;
-    const progress = Math.min(raw, maxProgress);
+    const progress = raw * maxProgress;
     const stop = Math.min(call.finalStop, Math.round(progress * 3));
     scene.style.setProperty('--journey-progress', progress.toFixed(4));
     scene.style.setProperty('--journey-raw', raw.toFixed(4));
     scene.dataset.stop = String(stop);
     scene.dataset.call = callName;
-    const complete = raw >= maxProgress - 0.02;
+    const complete = raw >= 0.995;
     status.textContent = `Chamber ${stop + 1} of 4. ${call.stops[stop]}`;
     verdict.textContent = complete ? call.verdict : 'Scroll to move through the chambers';
-    if (queueLink) queueLink.hidden = !(complete && callName === 'rotation');
+    if (queueLink) {
+      const showQueue = complete && callName === 'rotation';
+      queueLink.classList.toggle('is-visible', showQueue);
+      queueLink.setAttribute('aria-hidden', String(!showQueue));
+      queueLink.tabIndex = showQueue ? 0 : -1;
+    }
+    journey.dataset.call = callName;
     document.querySelectorAll('.decon-chamber').forEach((chamber, index) => {
       chamber.classList.toggle('is-active', index === stop);
       chamber.classList.toggle('is-passed', index < stop);
@@ -84,6 +90,10 @@ export function initSpatial() {
       label.textContent = CALLS[callName].label;
       render();
     });
+  });
+
+  queueLink?.addEventListener('click', () => {
+    document.dispatchEvent(new CustomEvent('airlock:journey-ask'));
   });
 
   restart?.addEventListener('click', () => {

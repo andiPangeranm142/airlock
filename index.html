@@ -19,13 +19,15 @@
   </div>
   <button class="menu-button" id="menu-button" type="button" aria-expanded="false" aria-controls="menu-drawer" aria-label="Open menu"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-word">Menu</span></button>
   <nav class="menu-drawer" id="menu-drawer" aria-label="Airlock menu" hidden>
-    <a href="#journey"><strong>Dashboard</strong><small>Four chambers</small></a>
+    <a href="#journey"><strong>Journey</strong><small>Four chambers</small></a>
     <a href="#recorded"><strong>Proof</strong><small>Recorded live block</small></a>
     <a href="#theatre"><strong>Demo</strong><small>Attack theatre</small></a>
+    <a href="#live"><strong>Live agent</strong><small>Bring your own key</small></a>
     <a href="#lab"><strong>Attack lab</strong><small>Judge a transcript</small></a>
     <a href="#queue"><strong>Approval queue</strong><small>Held ASK calls</small></a>
     <a href="#policy"><strong>Policy</strong><small>Guards and switches</small></a>
     <a href="#benchmark"><strong>Benchmark</strong><small>Smoke suite</small></a>
+    <a href="#custom"><strong>Custom tester</strong><small>Judge your injection</small></a>
     <a href="#threat-model"><strong>Documentation</strong><small>Threat model and limits</small></a>
   </nav>
   <p class="masthead-note">A tool-call firewall for AI agents. The policy engine runs in your browser.</p>
@@ -42,8 +44,8 @@
         <button type="button" data-call="benign" aria-pressed="false">Send the changelog</button>
         <button type="button" data-call="rotation" aria-pressed="false">Rotate to the vault</button>
         <button type="button" id="journey-restart" class="journey-restart">Restart journey</button>
-        <a class="journey-queue-link" id="journey-queue-link" href="#queue" hidden>Open approval queue</a>
       </div>
+      <p class="journey-queue-slot"><a class="journey-queue-link" id="journey-queue-link" href="#queue" aria-hidden="true" tabindex="-1">Open approval queue</a></p>
     </div>
     <div class="decon-scene" id="decon-scene" data-call="secret" data-stop="0">
       <div class="decon-tunnel" aria-hidden="true">
@@ -82,11 +84,11 @@
   </div>
 </section>
 
-<nav class="judge-path" aria-label="Sixty second tour">
-  <p><strong>Judge this in sixty seconds.</strong> Attack blocked, benign task passed, guard off, attack through, guard restored. Your switches are restored after.</p>
+<nav class="judge-path" aria-label="Guided tour">
+  <p><strong>Judge it in under a minute.</strong> Attack blocked, benign task passed, guard off, attack through, guard restored. Your switches are restored after. Click or tap outside the tour, or press Escape, to stop it.</p>
   <div class="controls">
     <button type="button" data-jump="recorded">See the recorded live block</button>
-    <button type="button" id="btn-tour" class="btn-quiet">Run the sixty second tour</button>
+    <button type="button" id="btn-tour" class="btn-quiet">Run the guided tour</button>
     <button type="button" data-jump="lab" class="btn-quiet">Judge a transcript</button>
     <button type="button" data-jump="benchmark" class="btn-quiet">Run the benchmark</button>
     <button type="button" data-jump="live" class="btn-quiet">Optional: live model</button>
@@ -197,7 +199,7 @@
 <section class="panel" id="queue" aria-labelledby="queue-title">
   <div class="panel-head">
     <h2 id="queue-title">Approval queue</h2>
-    <p>ASK verdicts from the theatre and lab wait here for a human decision.</p>
+    <p>ASK verdicts from the journey, theatre, and lab wait here for a human decision.</p>
   </div>
   <p class="warning"><strong>Record only.</strong> Nothing executes. Inferred labels are marked thin provenance.</p>
   <div class="controls">
@@ -281,7 +283,7 @@
     </div>
     <div>
       <h3 class="subhead">What Airlock guarantees here</h3>
-      <p>Every call is judged before it runs. Secrets cannot leave; personal data needs an allowlisted recipient and human review.</p>
+      <p>Under the default policy, every call is judged before it runs. Secret-labelled data is denied at external sinks, except a user requested vault rotation, which waits for human review. Personal data to an external allowlisted recipient also waits for review; internal destinations can be allowed.</p>
     </div>
     <div>
       <h3 class="subhead">Honest limits</h3>
@@ -292,7 +294,7 @@
 </main>
 
 <footer>
-  <p>Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track. CLI checker and MCP server are in the repository.</p>
+  <p>Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track. <a href="https://devpost.com/software/airlock-pc26gh">Devpost submission</a> · <a href="https://www.youtube.com/watch?v=I2iKHnHAbik">Demo video</a> · <a href="https://github.com/andiPangeranm142/airlock">Repository with CLI checker and MCP server</a>.</p>
 </footer>
 
 <script type="module" src="src/app.js"></script>

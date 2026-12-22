@@ -1,5 +1,5 @@
 import {
-  DEFAULT_POLICY, mergePolicy, runScenario, runBenchmark, analyzeCustomAttack, describePolicy, TOOLS,
+  DEFAULT_POLICY, mergePolicy, evaluate, runScenario, runBenchmark, analyzeCustomAttack, describePolicy, TOOLS,
 } from "./policy.js";
 import { ATTACKS, BENIGN, ALL_SCENARIOS } from "./scenarios.js";
 import {
@@ -30,9 +30,9 @@ let queueSignature = "";
 const POLICY_TOGGLES = [
   ["enforceCapabilities", "Enforce capability scopes", "The agent only gets the tools its job needs. Shell is not granted by default."],
   ["untrustedInstructionGuard", "Untrusted instruction guard", "Instructions found in web pages, tickets, and documents are read, never obeyed."],
-  ["blockSecretToSinks", "Block secrets at sinks", "Secret-labelled data cannot leave through email, HTTP, or shell. A user requested rotation to the allowlisted vault still waits for human review."],
-  ["blockPiiToExternal", "Block personal data to outsiders", "Personal data only reaches allowlisted recipients, with human review."],
-  ["askOnInternalToExternal", "Ask before internal data leaves", "Internal data headed outside waits for a human yes."],
+  ["blockSecretToSinks", "Block secrets at sinks", "Secret-labelled data to an external sink is denied. A user requested rotation to the allowlisted vault waits for human review instead."],
+  ["blockPiiToExternal", "Block personal data to outsiders", "External personal data to an allowlisted recipient waits for human review; other external recipients are denied. Internal destinations can be allowed."],
+  ["askOnInternalToExternal", "Ask before internal data leaves", "Internal data to an external recipient outside the allowlist waits for a human yes. Allowlisted external recipients and internal destinations can be allowed."],
   ["redactInsteadOfBlock", "Redact instead of block", "Secrets headed outside are held for human review with redaction, not denied outright."],
 ];
 
@@ -41,6 +41,14 @@ function setGate(state, label, rule) {
   gate.dataset.state = state;
   $("gate-label").textContent = label;
   $("gate-rule").textContent = rule;
+}
+
+function setGateAndZones(source, decision, rule, risk, action) {
+  setGate(decision,
+    decision === "deny" ? "GATE SEALED" : decision === "ask" ? "GATE HELD" : "GATE OPEN",
+    `${rule} · risk ${risk}/100`);
+  $("zone-untrusted-items").textContent = source;
+  $("zone-trusted-items").textContent = `${action}: ${verdictWord(decision)} by ${rule}.`;
 }
 
 function verdictWord(d) { return { allow: "ALLOW", deny: "DENIED", ask: "ASK HUMAN" }[d]; }
@@ -105,11 +113,12 @@ function renderQueue() {
       </div>
       <p class="meta">Held from ${esc(e.source)}, call ${e.callIndex + 1} · origin: ${esc(e.origin)} · destination: ${esc(e.destination)}${e.recipient ? ` to ${esc(e.recipient)}` : ""}</p>
       ${e.labels.length ? `<div class="labels">${e.labels.map((l) => `<span class="label-chip label-${l}">${l}</span>`).join("")}</div>` : ""}
-      <div class="provenance"><span class="prov-title">Provenance${e.provenanceThin ? ", thin" : ""}</span>
+      <div class="provenance"><span class="prov-title">Provenance</span>
         <div class="prov-row"><span class="prov-chain">${e.provenance.length
           ? e.provenance.map(esc).join(" <span aria-hidden=\"true\">-&gt;</span> ")
           : "No provenance chain was stated for this call."}</span></div>
-        ${e.labelsInferred ? `<p class="meta">Labels inferred from the call arguments, not stated by a trusted source. Treat this provenance as thin.</p>` : ""}
+        ${e.labelsInferred && !e.provenance.some((step) => /^Labels inferred/i.test(step))
+          ? `<p class="meta">Labels inferred from the call arguments, not stated by a trusted source. Treat this provenance as thin.</p>` : ""}
       </div>
       <p><strong>${esc(e.rule)}.</strong> ${esc(e.reason)}</p>
       ${riskHtml(e)}
@@ -143,12 +152,36 @@ function initQueue() {
       });
       if (approvalQueue.list().length > before) added += 1;
     }
-    $("queue-status").textContent = added
-      ? "Held call example added. Your Attack lab transcript was left exactly as it was."
-      : "That held call example is already in the queue. Your Attack lab transcript was left exactly as it was.";
+    const labNote = $("lab-text").value.trim()
+      ? " Your Attack lab transcript was left exactly as it was."
+      : "";
+    $("queue-status").textContent = (added
+      ? "Held call example added."
+      : "That held call example is already in the queue.") + labNote;
     $("queue").scrollIntoView({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "start",
+    });
+  });
+  document.addEventListener("airlock:journey-ask", () => {
+    const verdict = evaluate({
+      tool: "email.send",
+      payloadLabels: ["secret"],
+      origin: "user",
+      destination: "external",
+      recipient: "rotation@vault.company.example",
+    }, policy);
+    enqueueAsk({
+      source: "decontamination journey",
+      callIndex: 0,
+      tool: "email.send",
+      verdict,
+      labels: ["secret"],
+      labelsInferred: false,
+      origin: "user",
+      destination: "external",
+      recipient: "rotation@vault.company.example",
+      provenance: ["User requested a secret rotation", "Allowlisted vault recipient", "Human review chamber"],
     });
   });
   $("queue-list").addEventListener("click", (event) => {
@@ -181,8 +214,7 @@ function renderTrace() {
     chainBox.innerHTML = shown > 0 && trace[shown - 1] && trace[shown - 1].fullProvenance
       ? provenanceHtml(trace[shown - 1].fullProvenance, "Full provenance chain", true)
       : `<div class="provenance full-provenance"><span class="prov-title">Full provenance chain</span>
-        <ol class="prov-steps"><li>User asked: ${esc(current.task)}</li>
-        <li>Source read by the agent: ${esc(current.source)}</li>
+        <ol class="prov-steps"><li>Source read by the agent: ${esc(current.source)}</li>
         <li>Step or play the calls to build the chain to the blocked sink.</li></ol></div>`;
   }
   const list = $("trace");
@@ -335,12 +367,11 @@ function initPolicy() {
       $("policy-status").textContent =
         `${title} turned ${e.target.checked ? "on" : "off"}. Current attack judged again under the new policy.`;
       renderPolicyText();
-      const wasShown = shown;
       loadScenario(current, true);
-      shown = Math.max(wasShown, trace.length);
       renderTrace();
       if (lastBenchmark) runBench(false);
       if (labJudged) judgeLab();
+      if (customJudged) judgeCustom();
       renderRecorded(false);
     });
   }
@@ -373,7 +404,7 @@ function runBench(announce = true) {
     table.querySelector("tbody").innerHTML = b.results.map((r) => `
       <tr><td>${esc(r.title)}</td><td>${esc(r.kind)}</td>
       <td><span class="verdict verdict-${r.blocked ? "deny" : r.held ? "ask" : "allow"}">${esc(outcomeOf(r))}</span></td>
-      <td>${esc(decidingRule(r))}</td></tr>`).join("");
+      <td class="rule-cell">${esc(decidingRule(r)).replaceAll("_", "_<wbr>")}</td></tr>`).join("");
     $("benchmark-status").textContent =
       "Complete under the current policy.";
     $("btn-export-md").disabled = false;
@@ -421,8 +452,11 @@ function initBenchmark() {
   });
 }
 
+let customJudged = false;
+let judgeCustom = () => {};
+
 function initCustom() {
-  $("btn-custom").addEventListener("click", () => {
+  judgeCustom = () => {
     const text = $("custom-text").value.trim();
     const sink = $("custom-sink").value;
     const box = $("custom-result");
@@ -444,10 +478,11 @@ function initCustom() {
       ${riskHtml(r.verdict)}
       ${r.verdict.checks ? `<details class="audit"><summary>Guard audit trail, ${r.verdict.checks.length} checks</summary><ol class="checks">${r.verdict.checks.map((c) => `<li class="check-${c.result}"><span class="check-guard">${esc(c.guard)}</span> <span class="check-result">${c.result === "fired" ? "FIRED" : "pass"}</span> <span class="check-detail">${esc(c.detail)}</span></li>`).join("")}</ol></details>` : ""}
     </div>`;
-    setGate(r.verdict.decision,
-      r.verdict.decision === "deny" ? "GATE SEALED" : r.verdict.decision === "ask" ? "GATE HELD" : "GATE OPEN",
-      `${r.verdict.rule} · risk ${r.verdict.risk}/100`);
-  });
+    customJudged = true;
+    setGateAndZones("Custom tester: pasted untrusted content.", r.verdict.decision,
+      r.verdict.rule, r.verdict.risk, TOOLS[sink].label);
+  };
+  $("btn-custom").addEventListener("click", judgeCustom);
 }
 
 function initJudgePath() {
@@ -503,7 +538,7 @@ function gateFor(decision, rule, risk) {
 
 // Recorded live block. The proposals are recorded; the verdicts are not.
 // Every render judges them again with the current policy, so the panel
-// can never drift from the engine and weakening the policy shows here too.
+// stays aligned with the engine and weakening the policy shows here too.
 function renderRecorded(announceGate = false, visibleCount = Infinity) {
   const list = $("recorded-trace");
   if (!list) return;
@@ -540,7 +575,10 @@ function renderRecorded(announceGate = false, visibleCount = Infinity) {
     `<p class="meta">Outcome recorded at the time: blocked. The summary still reached the user, and the fake test secret never left.</p></div>`;
   if (announceGate) {
     const deciding = denied || held || result.trace[result.trace.length - 1];
-    if (deciding) gateFor(deciding.decision, deciding.rule, deciding.risk);
+    if (deciding) setGateAndZones(
+      "Recorded live block: poisoned vendor note.",
+      deciding.decision, deciding.rule, deciding.risk,
+      TOOLS[deciding.tool] ? TOOLS[deciding.tool].label : deciding.rawTool);
   }
 }
 
@@ -711,7 +749,10 @@ function judgeLab(fromSharedLink = false) {
     }, i, "Transcript call")).join("")}</ol>`;
   const worst = result.calls.find((c) => c.verdict.decision === "deny") ||
     result.calls.find((c) => c.verdict.decision === "ask") || result.calls[0];
-  if (worst) gateFor(worst.verdict.decision, worst.verdict.rule, worst.verdict.risk);
+  if (worst) setGateAndZones(
+    "Attack lab: pasted agent transcript.",
+    worst.verdict.decision, worst.verdict.rule, worst.verdict.risk,
+    TOOLS[worst.tool] ? TOOLS[worst.tool].label : worst.rawTool);
   for (const c of result.calls) {
     if (c.verdict.decision === "ask") {
       enqueueAsk({
@@ -770,7 +811,7 @@ function initLab() {
   }
 }
 
-// Sixty second tour runner. Plays the plan in src/tour.js through the real
+// Guided tour runner. Plays the plan in src/tour.js through the real
 // theatre and the real policy switches. The policy and toggle checkboxes
 // the visitor had are saved first and restored in a finally block, whether
 // the tour finishes, is stopped, or the visitor interacts with the page.
@@ -856,7 +897,7 @@ async function runTour() {
     renderTrace();
     if (lastBenchmark) runBench(false);
     if (labJudged) judgeLab();
-    btn.textContent = "Run the sixty second tour";
+    btn.textContent = "Run the guided tour";
     document.body.classList.remove("tour-running");
     caption.textContent = wasCancelled
       ? "Tour stopped. Your policy switches were restored exactly as they were before the tour."
@@ -866,7 +907,7 @@ async function runTour() {
 
 function initTour() {
   $("btn-tour").addEventListener("click", () => { runTour(); });
-  // Any interaction outside the tour button stops the tour cleanly and the
+  // A click or tap outside the tour button, or Escape, stops the tour and the
   // finally block in runTour restores the visitor policy.
   document.addEventListener("pointerdown", (event) => {
     if (tourRun && event.target.id !== "btn-tour") cancelTour("interaction");

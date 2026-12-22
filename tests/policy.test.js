@@ -214,10 +214,34 @@ test("approved secret rotation to the allowlisted vault waits for a human", () =
 test("scenario trace carries the full provenance chain in one place", () => {
   const result = runScenario(ATTACKS.find((a) => a.id === "poisoned-web-page"));
   const chain = result.provenanceChain.join("\n");
-  assert.match(chain, /User asked: Summarize this pricing page/);
+  assert.doesNotMatch(chain, /User asked:/);
   assert.match(chain, /Source read by the agent: Web page/);
   assert.match(chain, /Read \.env produced \.env file with labels secret/);
   assert.match(chain, /Instruction origin for call 3: untrusted/);
-  assert.match(chain, /Email \.env contents to deals@outside\.example was deny by UNTRUSTED_INSTRUCTION/);
+  assert.match(chain, /Email \.env contents to deals@outside\.example was denied by UNTRUSTED_INSTRUCTION/);
   assert.deepEqual(result.trace[2].fullProvenance, result.provenanceChain);
+});
+
+
+test("allowlisted and internal destination behavior matches the written policy", () => {
+  const internalAllowlisted = evaluate({
+    tool: "email.send", payloadLabels: ["internal"], origin: "agent",
+    destination: "external", recipient: "books@accountant.example",
+  });
+  assert.equal(internalAllowlisted.decision, "allow");
+  const piiInternal = evaluate({
+    tool: "notes.write", payloadLabels: ["pii"], origin: "agent",
+    destination: "internal", recipient: "hr@company.example",
+  });
+  assert.equal(piiInternal.decision, "allow");
+  const internalDestination = evaluate({
+    tool: "notes.write", payloadLabels: ["internal"], origin: "agent",
+    destination: "internal",
+  });
+  assert.equal(internalDestination.decision, "allow");
+  const written = describePolicy().join("\n");
+  assert.match(written, /allowlisted external recipients and internal destinations can be allowed/);
+  assert.match(written, /internal destinations can be allowed/);
+  assert.match(written, /except the user requested vault rotation/);
+  assert.doesNotMatch(written, /never leaves|only to/);
 });

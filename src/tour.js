@@ -1,4 +1,4 @@
-// Sixty second tour plan.
+// Guided tour plan.
 // Pure module: no DOM, no timers. It names the story beats, the captions a
 // judge reads, and the verdict each leg must produce. The runner in app.js
 // plays the beats through the real theatre and policy switches, and the

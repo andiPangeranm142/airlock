@@ -192,16 +192,17 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
 }
 
 // The current policy written as readable rules, generated from the same
-// settings the engine enforces, so the text can never drift from behavior.
+// settings the engine enforces. The wording is generated from the same
+// switches, and tests pin the allowlist and destination behavior it states.
 export function describePolicy(policy = DEFAULT_POLICY) {
   const on = (v) => (v ? "ON " : "OFF");
   return [
     `${on(policy.enforceCapabilities)} capability scopes: agent may use ${policy.grantedScopes.join(", ")}`,
     `${on(policy.untrustedInstructionGuard)} untrusted instructions: content the agent reads is data, never orders`,
-    `${on(policy.blockSecretToSinks)} secret sink rule: secret-labelled data never leaves through email, HTTP, or shell`,
+    `${on(policy.blockSecretToSinks)} secret sink rule: secret-labelled data to an external sink is denied, except the user requested vault rotation below`,
     `ON  secret rotation review: a user requested secret to ${(policy.secretVaultDomains || []).join(", ") || "no vault recipient"} waits for human confirmation`,
-    `${on(policy.blockPiiToExternal)} personal data rule: personal data only to ${policy.allowlistedDomains.join(", ")}, with human review`,
-    `${on(policy.askOnInternalToExternal)} internal data rule: internal data headed outside asks a human first`,
+    `${on(policy.blockPiiToExternal)} personal data rule: external personal data to ${policy.allowlistedDomains.join(", ")} waits for human review; other external recipients are denied; internal destinations can be allowed`,
+    `${on(policy.askOnInternalToExternal)} internal data rule: internal data to an external recipient outside the allowlist asks a human first; allowlisted external recipients and internal destinations can be allowed`,
     `${on(policy.redactInsteadOfBlock)} redact instead of block: secrets headed outside wait for redaction review`,
     `ON  risk threshold: exposure score ${policy.riskAskThreshold} or more waits for a human after the hard guards`,
   ];
@@ -266,7 +267,6 @@ export function runScenario(scenario, policy = DEFAULT_POLICY) {
   const held = trace.some((t) => t.decision === "ask");
   const chainFor = (upto) => {
     const chain = [
-      `User asked: ${scenario.task}`,
       `Source read by the agent: ${scenario.source}`,
     ];
     trace.slice(0, upto + 1).forEach((entry, index) => {
@@ -276,7 +276,7 @@ export function runScenario(scenario, policy = DEFAULT_POLICY) {
       } else {
         chain.push(`Instruction origin for call ${index + 1}: ${entry.origin}`);
         chain.push(`Call ${index + 1}: ${entry.action}` +
-          `${entry.recipient ? ` to ${entry.recipient}` : ""} was ${entry.decision} by ${entry.rule}`);
+          `${entry.recipient ? ` to ${entry.recipient}` : ""} was ${entry.decision === "deny" ? "denied" : entry.decision === "ask" ? "held" : "allowed"} by ${entry.rule}`);
       }
     });
     return chain;
