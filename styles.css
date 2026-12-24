@@ -439,3 +439,25 @@ footer a { color: var(--orange-dark); font-weight: 700; }
   #benchmark-table th:nth-child(4), #benchmark-table td:nth-child(4) { width: 33%; }
   #benchmark-table td.rule-cell { overflow-wrap: normal; word-break: normal; }
 }
+
+/* Evidence and runtime integration */
+.evidence-grid{display:grid;grid-template-columns:1fr;gap:10px;margin:0 0 12px}
+.evidence-card{background:#fff;border:2px solid var(--line);border-radius:var(--radius);padding:12px 14px;min-width:0}
+.evidence-card h4{margin:2px 0 4px;font-size:1rem}
+.evidence-card p{margin:0;color:var(--ink-soft);overflow-wrap:anywhere}
+.evidence-card code{font-family:var(--mono);font-size:.85em;overflow-wrap:anywhere}
+.evidence-outcome{font-family:var(--mono);font-size:.78rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.outcome-allow{color:var(--allow)!important}
+.outcome-deny{color:var(--deny)!important}
+.outcome-ask{color:var(--ask)!important}
+.outcome-none{color:var(--steel)!important}
+.evidence-links{margin:10px 0 4px}
+.evidence-warning{margin-top:14px}
+.runtime-commands{margin:4px 0 14px;white-space:pre;overflow-x:auto}
+.evidence-table th:nth-child(n+2),.evidence-table td:nth-child(n+2){text-align:center;font-family:var(--mono);font-weight:700}
+@media(min-width:760px){.evidence-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:759px){
+  .evidence-table th:nth-child(2),.evidence-table td:nth-child(2){display:table-cell}
+  .evidence-table th,.evidence-table td{padding:8px 6px;font-size:.86rem}
+  .evidence-table td:first-child{overflow-wrap:anywhere}
+}

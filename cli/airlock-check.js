@@ -2,8 +2,12 @@
 // Airlock transcript checker for terminals and CI.
 //
 // Usage:
-//   node cli/airlock-check.js <transcript-file> [--json] [--fail-on-ask]
-//   cat transcript.json | node cli/airlock-check.js [--json] [--fail-on-ask]
+//   node cli/airlock-check.js <transcript-file> [--json] [--fail-on-ask] [--policy FILE]
+//   cat transcript.json | node cli/airlock-check.js [--json] [--fail-on-ask] [--policy FILE]
+//
+// --policy loads a custom policy JSON file, validated fail-closed: an
+// invalid file exits 2 with the exact problem and judges nothing. It never
+// falls back to the default policy silently.
 //
 // Exit codes: 0 when no call is denied (and, with --fail-on-ask, none is
 // held either), 1 when at least one call is denied (or held with
@@ -17,15 +21,19 @@
 
 import { readFileSync } from "node:fs";
 import { judgeTranscript } from "../src/attack-lab.js";
+import { DEFAULT_POLICY } from "../src/policy.js";
+import { loadPolicyFile } from "../runtime/policy-config.js";
 
 const USAGE = [
-  "Usage: node cli/airlock-check.js <transcript-file> [--json] [--fail-on-ask]",
-  "       cat transcript.json | node cli/airlock-check.js [--json] [--fail-on-ask]",
+  "Usage: node cli/airlock-check.js <transcript-file> [--json] [--fail-on-ask] [--policy FILE]",
+  "       cat transcript.json | node cli/airlock-check.js [--json] [--fail-on-ask] [--policy FILE]",
   "",
   "Judges an agent transcript (JSON array of calls, or one tool call per",
   "line) with the Airlock policy engine. Call arguments are never printed.",
+  "--policy FILE judges with a custom policy JSON file instead of the",
+  "defaults. An invalid policy file exits 2 and judges nothing.",
   "Exit 0: nothing denied. Exit 1: a call was denied (or held, with",
-  "--fail-on-ask). Exit 2: input empty or no tool calls found.",
+  "--fail-on-ask). Exit 2: input empty, no tool calls found, or bad policy.",
 ].join("\n");
 
 function fail(message) {
@@ -36,9 +44,18 @@ function fail(message) {
 function main(argv) {
   const flags = new Set();
   const files = [];
-  for (const arg of argv) {
+  let policyPath = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
     if (arg === "--json" || arg === "--fail-on-ask") flags.add(arg);
-    else if (arg === "--help" || arg === "-h") {
+    else if (arg === "--policy") {
+      if (argv[i + 1] === undefined) {
+        fail(`--policy needs a file path\n${USAGE}`);
+        return;
+      }
+      policyPath = argv[i + 1];
+      i += 1;
+    } else if (arg === "--help" || arg === "-h") {
       process.stdout.write(`${USAGE}\n`);
       return;
     } else if (arg.startsWith("-") && arg !== "-") {
@@ -66,7 +83,17 @@ function main(argv) {
     return;
   }
 
-  const result = judgeTranscript(text);
+  let policy = DEFAULT_POLICY;
+  if (policyPath) {
+    try {
+      policy = loadPolicyFile(policyPath);
+    } catch (err) {
+      fail(err.message);
+      return;
+    }
+  }
+
+  const result = judgeTranscript(text, policy);
   if (result.summary.total === 0) {
     fail("no recognisable tool calls found in the input");
     return;

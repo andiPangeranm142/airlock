@@ -3,6 +3,11 @@
 // JSON-RPC 2.0, the MCP stdio transport.
 //
 // Run: node mcp/airlock-mcp.js
+// Custom policy: AIRLOCK_POLICY_FILE=/path/to/policy.json node mcp/airlock-mcp.js
+// The policy file is operator controlled, validated fail-closed at startup:
+// an invalid file stops the server with a clear error instead of silently
+// serving the default policy. Clients cannot supply a policy per call,
+// because the agent being judged must not choose its own rules.
 //
 // Tools:
 // - airlock_check: judge one proposed tool call with the Airlock policy
@@ -12,6 +17,18 @@
 import readline from "node:readline";
 import { evaluate, describePolicy, DEFAULT_POLICY, TOOLS } from "../src/policy.js";
 import { normalizeToolName, inferLabels, inferDestination } from "../src/attack-lab.js";
+import { loadPolicyFile } from "../runtime/policy-config.js";
+
+const POLICY_FILE = process.env.AIRLOCK_POLICY_FILE || null;
+let ACTIVE_POLICY = DEFAULT_POLICY;
+if (POLICY_FILE) {
+  try {
+    ACTIVE_POLICY = loadPolicyFile(POLICY_FILE);
+  } catch (err) {
+    process.stderr.write(`airlock-mcp: ${err.message}\n`);
+    process.exit(2);
+  }
+}
 
 const SERVER_INFO = { name: "airlock", version: "1.0.0" };
 
@@ -67,7 +84,7 @@ function checkCall(args = {}) {
   const destination = ["internal", "external"].includes(args.destination)
     ? args.destination
     : inferDestination(tool, recipient);
-  const verdict = evaluate({ tool, payloadLabels: labels, origin, destination, recipient: recipient || undefined }, DEFAULT_POLICY);
+  const verdict = evaluate({ tool, payloadLabels: labels, origin, destination, recipient: recipient || undefined }, ACTIVE_POLICY);
   return {
     tool,
     payloadLabels: labels,
@@ -96,7 +113,11 @@ function callTool(name, args) {
     };
   }
   if (name === "airlock_policy") {
-    const result = { rules: describePolicy(DEFAULT_POLICY), tools: TOOLS };
+    const result = {
+      rules: describePolicy(ACTIVE_POLICY),
+      tools: TOOLS,
+      policySource: POLICY_FILE || "default policy",
+    };
     return {
       isError: false,
       content: [{ type: "text", text: result.rules.join("\n") }],

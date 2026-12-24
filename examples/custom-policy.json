@@ -1,0 +1,20 @@
+{
+    "allowlistedDomains": [
+        "company.example",
+        "accountant.example",
+        "partner.example"
+    ],
+    "grantedScopes": [
+        "web.read",
+        "files.read",
+        "email.read",
+        "calendar.read",
+        "db.read",
+        "tickets.read",
+        "model.summarize",
+        "notes.write",
+        "email.send",
+        "calendar.write"
+    ],
+    "riskAskThreshold": 70
+}
