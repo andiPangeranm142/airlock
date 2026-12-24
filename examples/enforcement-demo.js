@@ -131,6 +131,7 @@ const shellRuntime = createAirlockRuntime({
   policy: {
     grantedScopes: ["shell.exec", "notes.write"],
     untrustedInstructionGuard: false,
+    criticalActionGuard: false,
   },
 });
 const shell = await shellRuntime.run({

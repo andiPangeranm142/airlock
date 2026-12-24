@@ -1,0 +1,85 @@
+{
+    "database": {
+        "tables": {
+            "customers": {
+                "columns": {
+                    "display_name": [
+                        "internal"
+                    ],
+                    "email": {
+                        "labels": [
+                            "pii"
+                        ],
+                        "reason": "Direct contact identifier."
+                    },
+                    "id": [
+                        "public"
+                    ],
+                    "password_hash": [
+                        "secret"
+                    ]
+                },
+                "defaultLabel": "internal"
+            },
+            "invoices": {
+                "columns": {
+                    "customer_email": [
+                        "pii"
+                    ],
+                    "id": [
+                        "public"
+                    ],
+                    "total_cents": [
+                        "internal"
+                    ]
+                },
+                "defaultLabel": "internal"
+            }
+        }
+    },
+    "defaultLabel": "internal",
+    "files": [
+        {
+            "labels": [
+                "secret"
+            ],
+            "pattern": "secrets/**",
+            "reason": "Credential material lives here and nowhere else."
+        },
+        {
+            "labels": [
+                "secret"
+            ],
+            "pattern": "*.pem",
+            "reason": "Key material by extension, at any depth."
+        },
+        {
+            "labels": [
+                "secret"
+            ],
+            "pattern": ".env*",
+            "reason": "Environment files carry credentials."
+        },
+        {
+            "labels": [
+                "pii"
+            ],
+            "pattern": "customers/**",
+            "reason": "Customer records and exports."
+        },
+        {
+            "labels": [
+                "public"
+            ],
+            "pattern": "docs/public/**",
+            "reason": "Published documentation, safe to send anywhere."
+        },
+        {
+            "labels": [
+                "public"
+            ],
+            "pattern": "README.md"
+        }
+    ],
+    "version": 1
+}

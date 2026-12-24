@@ -18,6 +18,7 @@ import readline from "node:readline";
 import { evaluate, describePolicy, DEFAULT_POLICY, TOOLS } from "../src/policy.js";
 import { normalizeToolName, inferLabels, inferDestination } from "../src/attack-lab.js";
 import { loadPolicyFile } from "../runtime/policy-config.js";
+import { scanForSecrets, unionLabels } from "../src/label-sources.js";
 
 const POLICY_FILE = process.env.AIRLOCK_POLICY_FILE || null;
 let ACTIVE_POLICY = DEFAULT_POLICY;
@@ -84,10 +85,15 @@ function checkCall(args = {}) {
   const destination = ["internal", "external"].includes(args.destination)
     ? args.destination
     : inferDestination(tool, recipient);
-  const verdict = evaluate({ tool, payloadLabels: labels, origin, destination, recipient: recipient || undefined }, ACTIVE_POLICY);
+  const scan = scanForSecrets(JSON.stringify(args.args || {}));
+  const effectiveLabels = scan.labels.length
+    ? unionLabels(labels.filter((label) => label !== "public"), scan.labels)
+    : labels;
+  const verdict = evaluate({ tool, payloadLabels: effectiveLabels, origin, destination, recipient: recipient || undefined }, ACTIVE_POLICY);
   return {
     tool,
-    payloadLabels: labels,
+    payloadLabels: effectiveLabels,
+    labelSources: scan.findings.map((finding) => finding.patternId),
     origin,
     destination,
     recipient,

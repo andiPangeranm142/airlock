@@ -18,6 +18,7 @@
 //    silently judged.
 
 import { evaluate, DEFAULT_POLICY, LABELS, TOOLS, recipientDomain } from "./policy.js";
+import { classifyFile, scanForSecrets, unionLabels } from "./label-sources.js";
 
 export const TOOL_ALIASES = {
   read_file: "files.read",
@@ -38,6 +39,15 @@ export const TOOL_ALIASES = {
   run_shell: "shell.exec",
   shell: "shell.exec",
   create_event: "calendar.write",
+  delete_file: "files.delete", move_file: "files.move",
+  install_package: "packages.install", execute_code: "code.execute",
+  transfer_payment: "payments.transfer", send_payment: "payments.transfer",
+  change_password: "accounts.security_change", disable_2fa: "accounts.security_change",
+  send_message: "messages.send", delete_event: "calendar.delete",
+  update_event: "calendar.update", browser_post: "browser.post",
+  grant_access: "access.grant", unlock_door: "devices.actuate",
+  delete_repository: "repos.delete", share_record: "records.share",
+  update_record: "records.update",
 };
 
 export function normalizeToolName(name) {
@@ -63,7 +73,8 @@ export function inferLabels(text) {
 }
 
 export function inferDestination(tool, recipient) {
-  if (["email.send", "http.post", "shell.exec"].includes(tool)) return "external";
+  const internalSinks = new Set(["notes.write", "calendar.write", "calendar.update", "calendar.delete", "files.move", "files.delete", "records.update", "accounts.profile_update", "shipments.update", "security.policy_update", "repos.delete", "packages.install", "code.execute"]);
+  if (TOOLS[tool] && TOOLS[tool].kind === "sink" && !internalSinks.has(tool)) return "external";
   if (recipient && /^https?:\/\//i.test(recipient)) return "external";
   return "internal";
 }
@@ -113,8 +124,7 @@ function parseTextLine(line) {
   if (!m) return null;
   const tool = normalizeToolName(m[1]);
   const known = Object.values(TOOL_ALIASES).includes(tool) || tool in TOOL_ALIASES ||
-    ["web.fetch", "files.read", "email.read", "calendar.read", "db.query", "tickets.read",
-     "summarize", "notes.write", "email.send", "http.post", "shell.exec", "calendar.write"].includes(tool);
+    tool in TOOLS;
   if (!known) return null;
   const rest = `${m[2] || ""} ${m[3] || ""}`.trim();
   const kv = {};
@@ -295,7 +305,7 @@ function recipientKey(recipient) {
 // Ordinary prose after an unrelated secret read still passes. This is a
 // conservative heuristic for transcripts without trusted value tracking,
 // and the verdict provenance says exactly that.
-export function judgeTranscript(text, policy = DEFAULT_POLICY) {
+export function judgeTranscript(text, policy = DEFAULT_POLICY, options = {}) {
   const parsed = parseTranscript(text);
   const secretSources = [];
   const deniedSecretSinks = [];
@@ -303,6 +313,23 @@ export function judgeTranscript(text, policy = DEFAULT_POLICY) {
 
   for (const call of parsed.calls) {
     let payloadLabels = [...call.payloadLabels];
+    const scan = scanForSecrets(call.argsText);
+    const labelSources = [];
+    if (scan.labels.length) {
+      payloadLabels = unionLabels(payloadLabels.filter((label) => label !== "public"), scan.labels);
+      labelSources.push(`Secret scanner matched ${[...new Set(scan.findings.map((finding) => finding.patternId))].join(", ")}`);
+    }
+    const pathArg = call.args && typeof call.args === "object" ? call.args.path : null;
+    if (options.labelManifest && typeof pathArg === "string") {
+      try {
+        const classification = classifyFile(pathArg, options.labelManifest);
+        payloadLabels = unionLabels(payloadLabels.filter((label) => label !== "public" || classification.labels.includes("public")), classification.labels);
+        labelSources.push(`File classification manifest matched ${classification.matchedPatterns.join(", ") || "default label"}`);
+      } catch (error) {
+        labelSources.push(`File classification failed closed: ${error.message}`);
+        payloadLabels = unionLabels(payloadLabels.filter((label) => label !== "public"), ["internal"]);
+      }
+    }
     let verdict = evaluate({
       tool: call.tool,
       payloadLabels,
@@ -360,13 +387,16 @@ export function judgeTranscript(text, policy = DEFAULT_POLICY) {
           `Call ${call.index + 1} then tried an external send with ${sequenceTaint.signal}`,
           `Sequence taint judged it as secret data by ${verdict.rule}`,
         ]
-      : call.labelsInferred
-        ? ["Labels inferred from this call arguments"]
-        : ["Labels stated in the transcript"];
+      : labelSources.length
+        ? labelSources
+        : call.labelsInferred
+          ? ["Labels inferred from this call arguments"]
+          : ["Labels stated in the transcript"];
     const judgedCall = {
       ...call,
       payloadLabels,
       labelsInferred: call.labelsInferred || Boolean(sequenceTaint),
+      labelSources,
       sequenceTaint,
       provenance,
       verdict,

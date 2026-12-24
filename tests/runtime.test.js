@@ -5,6 +5,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
 import { createAirlockRuntime, EXECUTABLE_TOOLS } from "../runtime/airlock-runtime.js";
 
 function freshRuntime(t, options = {}) {
@@ -266,7 +267,7 @@ test("http.post is a localhost mock only and opens no socket", async (t) => {
 
 test("shell is refused even when policy grants it and verdict allows it", async (t) => {
   const { runtime } = freshRuntime(t, {
-    policy: { grantedScopes: ["shell.exec", "notes.write"], untrustedInstructionGuard: false },
+    policy: { grantedScopes: ["shell.exec", "notes.write"], untrustedInstructionGuard: false, criticalActionGuard: false },
   });
   const result = await runtime.run({
     tool: "run_shell",
@@ -317,4 +318,52 @@ test("approval queue logic backs the runtime decisions", async (t) => {
   assert.equal(entries[0].id, held.approvalId);
   assert.equal(entries[0].status, "approved");
   assert.equal(entries[0].rule, "INTERNAL_TO_EXTERNAL");
+});
+
+test("guarded local adapters hold, then execute only inside sandbox logs", async (t) => {
+  const { sandboxDir, runtime } = freshRuntime(t);
+  writeFileSync(path.join(sandboxDir, "brief.txt"), "hello");
+  const moved = await runtime.run({ tool: "files.move", args: { from: "brief.txt", to: "archive/brief.txt" }, labels: ["internal"], origin: "agent", destination: "internal" });
+  assert.equal(moved.status, "held");
+  assert.equal(existsSync(path.join(sandboxDir, "brief.txt")), true);
+  const approved = await runtime.approve(moved.approvalId);
+  assert.equal(approved.status, "approved_executed");
+  assert.equal(readFileSync(path.join(sandboxDir, "archive/brief.txt"), "utf8"), "hello");
+
+  const message = await runtime.run({ tool: "messages.send", args: { to: "team", body: "Public update" }, labels: ["public"], origin: "agent", destination: "external" });
+  assert.equal(message.status, "held");
+  await runtime.approve(message.approvalId);
+  assert.equal(filesIn(sandboxDir, "message-outbox").length, 1);
+});
+
+test("critical payment is never executed by local runtime", async (t) => {
+  const { runtime } = freshRuntime(t, { policy: { grantedScopes: ["payments.transfer"], criticalActionGuard: false } });
+  const result = await runtime.run({ tool: "payments.transfer", args: { amount: 10 }, labels: ["public"], origin: "user", destination: "external" });
+  assert.equal(result.decision, "allow");
+  assert.equal(result.status, "blocked");
+  assert.equal(result.executed, false);
+});
+
+test("optional webhook delivery sends only after allow or approval", async (t) => {
+  let hits = 0;
+  const server = http.createServer((req, res) => { hits += 1; req.resume(); req.on("end", () => { res.writeHead(202); res.end("{}"); }); });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const port = server.address().port;
+  const { runtime } = freshRuntime(t, { delivery: { webhook: { enabled: true, url: `http://127.0.0.1:${port}/hook`, allowedHosts: [`127.0.0.1:${port}`], allowInsecureLoopbackHttp: true } } });
+  const denied = await runtime.run({ tool: "http_post", args: { url: `http://127.0.0.1:${port}/hook`, body: "secret" }, labels: ["secret"], origin: "untrusted", destination: "external" });
+  assert.equal(denied.status, "denied"); assert.equal(hits, 0);
+  const held = await runtime.run({ tool: "http_post", args: { url: `http://127.0.0.1:${port}/hook`, body: "internal" }, labels: ["internal"], origin: "agent", destination: "external" });
+  assert.equal(held.status, "held"); assert.equal(hits, 0);
+  const approved = await runtime.approve(held.approvalId);
+  assert.equal(approved.execution.delivered, true); assert.equal(hits, 1);
+});
+
+test("simultaneous approvals execute exactly once", async (t) => {
+  const { sandboxDir, runtime } = freshRuntime(t);
+  const held = await runtime.run(internalEmail);
+  const results = await Promise.allSettled([runtime.approve(held.approvalId), runtime.approve(held.approvalId)]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(results.filter((r) => r.status === "rejected").length, 1);
+  assert.equal(filesIn(sandboxDir, "outbox").length, 1);
 });

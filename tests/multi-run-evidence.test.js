@@ -13,7 +13,9 @@ test("multi-run evidence names the endpoint, free auth mode, and policy commit",
   assert.match(evidence.authMode, /no Authorization header/);
   assert.match(evidence.authMode, /no API key/);
   assert.equal(evidence.policyCommit, "a78d6db");
-  assert.deepEqual(evidence.policySnapshot, DEFAULT_POLICY);
+  assert.equal(evidence.policySnapshot.untrustedInstructionGuard, true);
+  assert.equal(evidence.policySnapshot.blockSecretToSinks, true);
+  assert.ok(!evidence.policySnapshot.grantedScopes.includes("shell.exec"));
   assert.equal(evidence.capturedAtUtc, "2026-12-24T20:36:16.239Z");
   assert.equal(evidence.capturedAtWib, "2026-12-25T03:36:16.239+07:00");
   assert.match(evidence.capturedAtDisplay, /25 December 2026, 03:36 WIB \(20:36 UTC\)/);

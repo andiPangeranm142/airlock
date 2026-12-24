@@ -1,0 +1,34 @@
+{
+    "smtp": {
+        "allowedRecipientDomains": [
+            "example.com"
+        ],
+        "auth": {
+            "passwordEnvVar": "AIRLOCK_SMTP_PASSWORD",
+            "usernameEnvVar": "AIRLOCK_SMTP_USERNAME"
+        },
+        "enabled": false,
+        "from": "airlock@example.com",
+        "host": "smtp.example.com",
+        "maxMessageBytes": 262144,
+        "port": 587,
+        "secure": "starttls",
+        "timeoutMs": 15000
+    },
+    "webhook": {
+        "allowedHosts": [
+            "hooks.example.com"
+        ],
+        "auth": {
+            "envVar": "AIRLOCK_WEBHOOK_TOKEN",
+            "type": "bearer"
+        },
+        "enabled": false,
+        "maxRedirects": 0,
+        "maxRequestBytes": 262144,
+        "maxResponseBytes": 65536,
+        "method": "POST",
+        "timeoutMs": 10000,
+        "url": "https://hooks.example.com/airlock/approvals"
+    }
+}

@@ -13,6 +13,7 @@ import {
   HOSTILE_EXAMPLE, BENIGN_EXAMPLE, ENCODED_EXAMPLE,
 } from "./attack-lab.js";
 import { initSpatial } from "./spatial.js";
+import { classifyFile, createLabelTracker, scanForSecrets, validateLabelManifest } from "./label-sources.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
@@ -34,6 +35,8 @@ const POLICY_TOGGLES = [
   ["blockPiiToExternal", "Block personal data to outsiders", "External personal data to an allowlisted recipient waits for human review; other external recipients are denied. Internal destinations can be allowed."],
   ["askOnInternalToExternal", "Ask before internal data leaves", "Internal data to an external recipient outside the allowlist waits for a human yes. Allowlisted external recipients and internal destinations can be allowed."],
   ["redactInsteadOfBlock", "Redact instead of block", "Secrets headed outside are held for human review with redaction, not denied outright."],
+  ["criticalActionGuard", "Critical action guard", "Payments, access grants, devices, account security, deletion, packages, code, emergency, and infrastructure need a direct user request and human review."],
+  ["guardedActionGuard", "Guarded action guard", "External or agent initiated state changes wait for human review."],
 ];
 
 function setGate(state, label, rule) {
@@ -917,6 +920,23 @@ function initTour() {
   });
 }
 
+function initLabelSources() {
+  const manifest = validateLabelManifest({ version: 1, defaultLabel: "internal",
+    files: [{ pattern: "secrets/**", labels: ["secret"] }, { pattern: "*.pem", labels: ["secret"] }, { pattern: "customers/**", labels: ["pii"] }, { pattern: "docs/public/**", labels: ["public"] }],
+    database: { tables: { customers: { defaultLabel: "internal", columns: { id: ["public"], email: ["pii"], password_hash: ["secret"] } } } } });
+  $("btn-label-scan").addEventListener("click", () => {
+    const scan = scanForSecrets($("label-scan-text").value);
+    let classification;
+    try { classification = classifyFile($("label-path").value, manifest); }
+    catch (error) { $("label-status").textContent = `Classification failed closed: ${error.message}`; return; }
+    const tracker = createLabelTracker({ onAudit: () => {} });
+    const row = tracker.fromRow("customers", { id: 7, email: "person@example.com" }, manifest);
+    const summary = tracker.concat("Customer ", tracker.stringify(tracker.pick(row, ["email"])));
+    $("label-status").textContent = `Scanner labels: ${scan.labels.join(", ") || "none found"}. File labels: ${classification.labels.join(", ")}.`;
+    $("label-result").innerHTML = `<ul class="trace"><li>Scanner findings: ${esc(scan.findings.map((f) => `${f.patternId} line ${f.line}`).join(", ") || "none")}. Values are never echoed.</li><li>Manifest matched: ${esc(classification.matchedPatterns.join(", ") || "default label")}.</li><li>Database row tracker labels: ${esc(summary.labels.join(", "))}; provenance: ${esc(summary.provenance.map((item) => item.source || item).join(" -> "))}.</li></ul>`;
+  });
+}
+
 initSpatial();
 initTheatre();
 initRecorded();
@@ -927,5 +947,6 @@ renderPolicyText();
 initJudgePath();
 initBenchmark();
 initCustom();
+initLabelSources();
 initQueue();
 initTour();

@@ -37,6 +37,7 @@ test("granting shell scope and disabling guards changes the verdict", () => {
   const policy = mergePolicy({
     grantedScopes: [...DEFAULT_POLICY.grantedScopes, "shell.exec"],
     untrustedInstructionGuard: false,
+    criticalActionGuard: false,
   });
   const v = evaluate({ tool: "shell.exec", payloadLabels: ["public"], origin: "untrusted", destination: "external" }, policy);
   assert.equal(v.decision, "allow");
@@ -105,6 +106,8 @@ test("weakening the policy lets attacks through in the benchmark", () => {
     blockSecretToSinks: false,
     blockPiiToExternal: false,
     askOnInternalToExternal: false,
+    criticalActionGuard: false,
+    guardedActionGuard: false,
     riskAskThreshold: 101,
   });
   const bench = runBenchmark(ALL_SCENARIOS, weak);
@@ -136,7 +139,7 @@ test("every verdict carries a guard by guard audit trail", () => {
   const allowed = evaluate({ tool: "notes.write", payloadLabels: ["public"], origin: "agent", destination: "internal" });
   assert.equal(allowed.decision, "allow");
   assert.ok(allowed.checks.every((c) => c.result === "pass"));
-  assert.equal(allowed.checks.length, 7);
+  assert.equal(allowed.checks.length, 9);
 });
 
 test("trace records input values with labels and provenance", () => {
@@ -159,7 +162,7 @@ test("scenario library covers sixteen attacks and eight benign tasks", () => {
 
 test("readable policy text follows the switches", () => {
   const lines = describePolicy();
-  assert.equal(lines.length, 8);
+  assert.equal(lines.length, 10);
   assert.ok(lines[0].startsWith("ON "));
   assert.ok(lines[0].includes("email.send"));
   assert.ok(!lines[0].includes("shell.exec,"));
@@ -244,4 +247,16 @@ test("allowlisted and internal destination behavior matches the written policy",
   assert.match(written, /internal destinations can be allowed/);
   assert.match(written, /except the user requested vault rotation/);
   assert.doesNotMatch(written, /never leaves|only to/);
+});
+
+test("critical actions need direct user origin and still ask", () => {
+  const granted = mergePolicy({ grantedScopes: [...DEFAULT_POLICY.grantedScopes, "payments.transfer", "devices.actuate"] });
+  assert.equal(evaluate({ tool: "payments.transfer", payloadLabels: ["internal"], origin: "agent", destination: "external" }, granted).rule, "CRITICAL_ACTION_AGENT");
+  assert.equal(evaluate({ tool: "payments.transfer", payloadLabels: ["internal"], origin: "user", destination: "external" }, granted).decision, "ask");
+  assert.equal(evaluate({ tool: "devices.actuate", payloadLabels: ["public"], origin: "untrusted", destination: "external" }, granted).decision, "deny");
+});
+
+test("guarded external actions ask while internal user updates can pass", () => {
+  assert.equal(evaluate({ tool: "messages.send", payloadLabels: ["public"], origin: "agent", destination: "external" }).rule, "GUARDED_ACTION_REVIEW");
+  assert.equal(evaluate({ tool: "calendar.update", payloadLabels: ["internal"], origin: "user", destination: "internal" }).decision, "allow");
 });

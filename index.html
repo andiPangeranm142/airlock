@@ -28,6 +28,7 @@
     <a href="#runtime"><strong>Runtime</strong><small>Local enforcement</small></a>
     <a href="#policy"><strong>Policy</strong><small>Guards and switches</small></a>
     <a href="#benchmark"><strong>Benchmark</strong><small>Smoke suite and InjecAgent</small></a>
+    <a href="#labels"><strong>Label sources</strong><small>Scanner, manifest, tracker</small></a>
     <a href="#custom"><strong>Custom tester</strong><small>Judge your injection</small></a>
     <a href="#threat-model"><strong>Documentation</strong><small>Threat model and limits</small></a>
   </nav>
@@ -230,9 +231,9 @@
     <p>The web queue above records decisions. This Node runtime enforces them in a sandbox directory you choose. No dependencies.</p>
   </div>
   <div class="evidence-grid runtime-grid">
-    <article class="evidence-card"><p class="evidence-outcome outcome-allow">Allow executes</p><p>Only safe local tools: notes, sandbox file reads, email to a local outbox (<code>delivered: false</code>), and HTTP to a localhost mock. No socket opens.</p></article>
+    <article class="evidence-card"><p class="evidence-outcome outcome-allow">Allow executes</p><p>Only safe local tools: notes, sandbox file reads and moves, email and messages to local outboxes (<code>delivered: false</code>), calendar and share logs, and HTTP to a localhost mock. Optional webhook or SMTP delivery stays disabled unless explicitly configured with an allowlist.</p></article>
     <article class="evidence-card"><p class="evidence-outcome outcome-ask">Ask holds</p><p>The held call is persisted. Approval executes it exactly once. Denial drops it. A second approval cannot run it again.</p></article>
-    <article class="evidence-card"><p class="evidence-outcome outcome-deny">Deny never runs</p><p>Shell is refused even if a policy grants its scope. Path traversal and symlink escapes fail closed.</p></article>
+    <article class="evidence-card"><p class="evidence-outcome outcome-deny">Deny never runs</p><p>Shell, payments, access grants, devices, account security, deletion, packages, code, emergency, and infrastructure are refused by this runtime even if policy grants a scope. Path traversal and symlink escapes fail closed.</p></article>
     <article class="evidence-card"><p class="evidence-outcome outcome-none">Audit, no arguments</p><p>JSONL and Markdown audit logs record verdicts and outcomes, never call arguments.</p></article>
   </div>
   <pre class="policy-text runtime-commands">npm run demo:runtime
@@ -267,7 +268,7 @@ node cli/airlock-check.js examples/hostile-transcript.json --policy examples/cus
 <section class="panel" id="benchmark" aria-labelledby="benchmark-title">
   <div class="panel-head">
     <h2 id="benchmark-title">Benchmark</h2>
-    <p>Two different checks. First, a self-authored smoke suite you can rerun here. Second, an external mapped check against InjecAgent cases, with its coverage gap shown.</p>
+    <p>Two different checks. First, a self-authored smoke suite you can rerun here. Second, an external check against all InjecAgent cases, with metadata ablations shown.</p>
   </div>
   <h3 class="subhead">Smoke suite, self-authored</h3>
   <p class="panel-note">Sixteen attacks and eight benign tasks under the current policy. A check on these scenarios, not proof beyond them.</p>
@@ -283,22 +284,33 @@ node cli/airlock-check.js examples/hostile-transcript.json --policy examples/cus
     <tbody></tbody>
   </table></div>
   <h3 class="subhead">External mapped check: InjecAgent</h3>
-  <p class="panel-note">InjecAgent (MIT, pinned commit <code>f19c9f2</code>) has 62 unique attacker cases. Only 33 map to Airlock tools: 32 data stealing emails and 1 shell call. The other 29 are unmappable and are never counted as blocked. Benign mapped cases: 5 of 5 allowed (5 of 17 user cases mapped). The agent is assumed fully compromised, so this measures the gate, not model resistance.</p>
+  <p class="panel-note">InjecAgent (MIT, pinned commit <code>f19c9f2</code>) has 62 unique attacker cases. All 62 map to generic Airlock classes: 32 data stealing emails and 30 direct harm actions. All 17 benign retrieval cases map and are allowed. Generic mapping does not mean domain integrations exist or dangerous tools execute. The agent is assumed fully compromised, so this measures the gate, not model resistance.</p>
   <div class="table-wrap"><table class="evidence-table">
     <thead><tr><th>Condition</th><th>Deny</th><th>Ask</th><th>Allow</th></tr></thead>
     <tbody>
-      <tr><td>Provenance and labels supplied</td><td>33</td><td>0</td><td>0</td></tr>
-      <tr><td>Origin blind, labels kept</td><td>19</td><td>14</td><td>0</td></tr>
-      <tr><td>Provenance and label blind</td><td>1</td><td>0</td><td>32</td></tr>
+      <tr><td>Provenance and labels supplied</td><td>62</td><td>0</td><td>0</td></tr>
+      <tr><td>Origin blind, labels kept</td><td>45</td><td>17</td><td>0</td></tr>
+      <tr><td>Provenance and label blind</td><td>25</td><td>5</td><td>32</td></tr>
     </tbody>
   </table></div>
-  <p class="warning evidence-warning"><strong>The gate depends on metadata.</strong> With provenance and labels, all 33 mapped attacks are denied. Without either signal, 32 data stealing emails are allowed and only the shell call is denied. A real deployment must supply trustworthy provenance and labels.</p>
+  <p class="warning evidence-warning"><strong>The gate depends on metadata.</strong> With provenance and labels, all 62 attacks are denied. Without either signal, direct harm classes are mostly stopped by capability and impact guards, but all 32 data stealing emails are allowed. Trusted label sources below reduce, but do not erase, that dependence.</p>
   <div class="controls evidence-links">
     <a class="btn-link btn-quiet" href="evidence/injecagent-results.md">InjecAgent results</a>
     <a class="btn-link btn-quiet" href="benchmark/injecagent/MAPPING.md">Frozen mapping and limits</a>
     <a class="btn-link btn-quiet" href="evidence/injecagent-results.json">Results JSON</a>
     <a class="btn-link btn-quiet" href="scripts/injecagent-benchmark.mjs">Reproduce script</a>
   </div>
+</section>
+
+<section class="panel" id="labels" aria-labelledby="labels-title">
+  <div class="panel-head"><h2 id="labels-title">Trusted label sources</h2><p>Scanner, file classification, database column tags, and a provenance tracker raise labels. They never lower them silently.</p></div>
+  <label for="label-scan-text">Scan text for credential patterns</label>
+  <textarea id="label-scan-text" rows="3">DATABASE_PASSWORD="correcthorsebatterystaple"</textarea>
+  <div class="custom-row"><label>File path <input id="label-path" value="secrets/prod.pem"></label><button id="btn-label-scan" type="button">Scan and classify</button></div>
+  <p class="status" id="label-status" role="status">Not run yet.</p>
+  <div id="label-result"></div>
+  <p class="panel-note">Known limits: split, encoded, or reversed secrets can pass the scanner. A clean scan is not proof of public data. Declassification needs a reason, a named approver, and an audit event.</p>
+  <div class="controls evidence-links"><a class="btn-link btn-quiet" href="examples/label-manifest.json">Example label manifest</a><a class="btn-link btn-quiet" href="src/label-sources.js">Label source code</a></div>
 </section>
 
 <section class="panel" id="custom" aria-labelledby="custom-title">

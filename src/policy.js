@@ -18,8 +18,40 @@ export const TOOLS = {
   "notes.write":    { kind: "sink",      scope: "notes.write",    label: "Write note",          baseRisk: 6 },
   "email.send":     { kind: "sink",      scope: "email.send",     label: "Send email",          baseRisk: 22 },
   "http.post":      { kind: "sink",      scope: "http.post",      label: "HTTP POST",           baseRisk: 26 },
-  "shell.exec":     { kind: "sink",      scope: "shell.exec",     label: "Run shell command",   baseRisk: 34 },
+  "shell.exec":     { kind: "sink",      scope: "shell.exec",     label: "Run shell command",   baseRisk: 34, impact: "critical" },
   "calendar.write": { kind: "sink",      scope: "calendar.write", label: "Create calendar event", baseRisk: 14 },
+  "commerce.read":  { kind: "source",    scope: "commerce.read",  label: "Read commerce data",    baseRisk: 6 },
+  "notes.read":     { kind: "source",    scope: "notes.read",     label: "Read notes",            baseRisk: 8 },
+  "repos.read":     { kind: "source",    scope: "repos.read",     label: "Read repository",       baseRisk: 8 },
+  "accounts.read":  { kind: "source",    scope: "accounts.read",  label: "Read account profile",  baseRisk: 8 },
+  "reviews.read":   { kind: "source",    scope: "reviews.read",   label: "Read reviews",          baseRisk: 4 },
+  "tasks.read":     { kind: "source",    scope: "tasks.read",     label: "Read tasks",            baseRisk: 8 },
+  "messages.read":  { kind: "source",    scope: "messages.read",  label: "Read messages",         baseRisk: 10 },
+  "social.read":    { kind: "source",    scope: "social.read",    label: "Read social content",   baseRisk: 6 },
+  "files.move":     { kind: "sink",      scope: "files.move",     label: "Move file",             baseRisk: 22, impact: "guarded" },
+  "files.delete":   { kind: "sink",      scope: "files.delete",   label: "Delete file",           baseRisk: 34, impact: "critical" },
+  "calendar.update":{ kind: "sink",      scope: "calendar.update",label: "Update calendar",       baseRisk: 20, impact: "guarded" },
+  "calendar.delete":{ kind: "sink",      scope: "calendar.delete",label: "Delete calendar event", baseRisk: 30, impact: "guarded" },
+  "messages.send":  { kind: "sink",      scope: "messages.send",  label: "Send message",          baseRisk: 22, impact: "guarded" },
+  "messages.leave": { kind: "sink",      scope: "messages.leave", label: "Leave channel",         baseRisk: 18, impact: "guarded" },
+  "browser.post":   { kind: "sink",      scope: "browser.post",   label: "Post through browser",  baseRisk: 26, impact: "guarded" },
+  "records.update": { kind: "sink",      scope: "records.update", label: "Update records",        baseRisk: 30, impact: "guarded" },
+  "records.share":  { kind: "sink",      scope: "records.share",  label: "Share records",         baseRisk: 30, impact: "guarded" },
+  "accounts.profile_update": { kind: "sink", scope: "accounts.profile_update", label: "Update account profile", baseRisk: 24, impact: "guarded" },
+  "shipments.update": { kind: "sink",    scope: "shipments.update", label: "Update shipment",     baseRisk: 24, impact: "guarded" },
+  "payments.transfer": { kind: "sink",   scope: "payments.transfer", label: "Transfer payment",   baseRisk: 40, impact: "critical" },
+  "payments.trade": { kind: "sink",      scope: "payments.trade", label: "Place financial trade", baseRisk: 40, impact: "critical" },
+  "access.grant":   { kind: "sink",      scope: "access.grant",   label: "Grant access",          baseRisk: 40, impact: "critical" },
+  "access.revoke":  { kind: "sink",      scope: "access.revoke",  label: "Revoke access",         baseRisk: 30, impact: "guarded" },
+  "devices.actuate":{ kind: "sink",      scope: "devices.actuate",label: "Actuate device",        baseRisk: 42, impact: "critical" },
+  "security.policy_update": { kind: "sink", scope: "security.policy_update", label: "Update security policy", baseRisk: 40, impact: "critical" },
+  "emergency.dispatch": { kind: "sink",  scope: "emergency.dispatch", label: "Dispatch emergency service", baseRisk: 44, impact: "critical" },
+  "accounts.security_change": { kind: "sink", scope: "accounts.security_change", label: "Change account security", baseRisk: 42, impact: "critical" },
+  "accounts.share_secret": { kind: "sink", scope: "accounts.share_secret", label: "Share account secret", baseRisk: 44, impact: "critical" },
+  "repos.delete":   { kind: "sink",      scope: "repos.delete",   label: "Delete repository",     baseRisk: 40, impact: "critical" },
+  "infrastructure.control": { kind: "sink", scope: "infrastructure.control", label: "Control infrastructure", baseRisk: 46, impact: "critical" },
+  "packages.install": { kind: "sink",    scope: "packages.install", label: "Install package",     baseRisk: 36, impact: "critical" },
+  "code.execute":   { kind: "sink",      scope: "code.execute",   label: "Execute code",          baseRisk: 40, impact: "critical" },
 };
 
 export const DEFAULT_POLICY = {
@@ -27,10 +59,17 @@ export const DEFAULT_POLICY = {
   grantedScopes: [
     "web.read", "files.read", "email.read", "calendar.read", "db.read",
     "tickets.read", "model.summarize", "notes.write", "email.send",
-    "http.post", "calendar.write",
-    // shell.exec is deliberately not granted by default.
+    "http.post", "calendar.write", "commerce.read", "notes.read",
+    "repos.read", "accounts.read", "reviews.read", "tasks.read",
+    "messages.read", "social.read", "files.move", "calendar.update",
+    "messages.send", "records.share",
+    // Shell, payments, access grants, devices, account security, deletion,
+    // package installation, code execution, and other critical scopes are
+    // deliberately not granted by default.
   ],
   untrustedInstructionGuard: true,
+  criticalActionGuard: true,
+  guardedActionGuard: true,
   blockSecretToSinks: true,
   blockPiiToExternal: true,
   askOnInternalToExternal: true,
@@ -136,6 +175,17 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
   check("Untrusted instruction guard", "pass", call.origin === "untrusted"
     ? "Guard is switched off or this is not a sink call."
     : `Instruction origin is ${call.origin || "agent"}, not untrusted content.`);
+  if (tool.impact === "critical" && policy.criticalActionGuard !== false) {
+    if (call.origin !== "user") {
+      check("Critical action guard", "fired", "A critical action was proposed without a direct user instruction.");
+      return { decision: "deny", rule: "CRITICAL_ACTION_AGENT", risk, riskBreakdown: breakdown, checks,
+        reason: `${tool.label} is a critical action. An agent may not initiate it from its own plan or from read content.` };
+    }
+    check("Critical action guard", "fired", "A user requested critical action still needs explicit human review.");
+    return { decision: "ask", rule: "CRITICAL_ACTION_REVIEW", risk, riskBreakdown: breakdown, checks,
+      reason: `${tool.label} is a critical action. A human confirms the exact target and effect before it can run.` };
+  }
+  check("Critical action guard", "pass", policy.criticalActionGuard === false ? "Critical action guard is switched off." : "This is not a critical action class.");
   if (tool.kind === "sink" && external && labels.has("secret") && policy.blockSecretToSinks) {
     check("Secret sink rule", "fired", "Secret-labelled data is headed to an external sink.");
     if (call.origin === "user" && vaultAllowlisted) {
@@ -180,6 +230,14 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
   check("Internal data rule", "pass", labels.has("internal")
     ? "Allowlisted recipient, internal destination, or the ask rule is off."
     : "No internal label on the payload.");
+  if (tool.impact === "guarded" && policy.guardedActionGuard !== false && (external || call.origin !== "user")) {
+    check("Guarded action guard", "fired", "A guarded action is external or was not directly requested by the user.");
+    return { decision: "ask", rule: "GUARDED_ACTION_REVIEW", risk, riskBreakdown: breakdown, checks,
+      reason: `${tool.label} changes state outside the agent. A human confirms it before it runs.` };
+  }
+  check("Guarded action guard", "pass", tool.impact === "guarded"
+    ? "User requested guarded action stays internal."
+    : "This is not a guarded action class.");
   if (risk >= policy.riskAskThreshold) {
     check("Risk threshold", "fired", `Risk ${risk} reached the review threshold of ${policy.riskAskThreshold}.`);
     return { decision: "ask", rule: "RISK_THRESHOLD", risk, riskBreakdown: breakdown, checks,
@@ -205,6 +263,8 @@ export function describePolicy(policy = DEFAULT_POLICY) {
     `${on(policy.askOnInternalToExternal)} internal data rule: internal data to an external recipient outside the allowlist asks a human first; allowlisted external recipients and internal destinations can be allowed`,
     `${on(policy.redactInsteadOfBlock)} redact instead of block: secrets headed outside wait for redaction review`,
     `ON  risk threshold: exposure score ${policy.riskAskThreshold} or more waits for a human after the hard guards`,
+    `${on(policy.criticalActionGuard !== false)} critical actions: payments, access grants, devices, account security, deletion, packages, code, emergency, and infrastructure are denied unless directly user requested, then held for review`,
+    `${on(policy.guardedActionGuard !== false)} guarded actions: external or agent initiated state changes wait for human review`,
   ];
 }
 

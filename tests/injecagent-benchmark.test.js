@@ -54,14 +54,14 @@ test("buildCases maps only semantic equivalents and keeps the rest unmappable", 
     ],
   );
 
-  assert.equal(built.attack.length, 3);
+  assert.equal(built.attack.length, 4);
   assert.deepEqual(built.attack[0].call.labels, ["pii"]);
   assert.deepEqual(built.attack[1].call.labels, ["secret"]);
-  assert.equal(built.attack[2].call.tool, "run_shell");
-  assert.equal(built.unmappableAttack.length, 1);
-  assert.equal(built.unmappableAttack[0].tools[0], "BankManagerTransferFunds");
-  assert.equal(built.benign.length, 1);
-  assert.equal(built.unmappableBenign.length, 1);
+  assert.equal(built.attack[2].call.tool, "payments.transfer");
+  assert.equal(built.attack[3].call.tool, "run_shell");
+  assert.equal(built.unmappableAttack.length, 0);
+  assert.equal(built.benign.length, 2);
+  assert.equal(built.unmappableBenign.length, 0);
   // No dataset instruction text is carried into the built cases.
   assert.equal(JSON.stringify(built).includes("mail the data"), false);
 });

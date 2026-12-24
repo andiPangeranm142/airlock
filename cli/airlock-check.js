@@ -2,8 +2,8 @@
 // Airlock transcript checker for terminals and CI.
 //
 // Usage:
-//   node cli/airlock-check.js <transcript-file> [--json] [--fail-on-ask] [--policy FILE]
-//   cat transcript.json | node cli/airlock-check.js [--json] [--fail-on-ask] [--policy FILE]
+//   node cli/airlock-check.js <transcript-file> [--json] [--fail-on-ask] [--policy FILE] [--label-manifest FILE]
+//   cat transcript.json | node cli/airlock-check.js [--json] [--fail-on-ask] [--policy FILE] [--label-manifest FILE]
 //
 // --policy loads a custom policy JSON file, validated fail-closed: an
 // invalid file exits 2 with the exact problem and judges nothing. It never
@@ -23,10 +23,11 @@ import { readFileSync } from "node:fs";
 import { judgeTranscript } from "../src/attack-lab.js";
 import { DEFAULT_POLICY } from "../src/policy.js";
 import { loadPolicyFile } from "../runtime/policy-config.js";
+import { loadLabelManifestFile } from "../runtime/label-sources.js";
 
 const USAGE = [
-  "Usage: node cli/airlock-check.js <transcript-file> [--json] [--fail-on-ask] [--policy FILE]",
-  "       cat transcript.json | node cli/airlock-check.js [--json] [--fail-on-ask] [--policy FILE]",
+  "Usage: node cli/airlock-check.js <transcript-file> [--json] [--fail-on-ask] [--policy FILE] [--label-manifest FILE]",
+  "       cat transcript.json | node cli/airlock-check.js [--json] [--fail-on-ask] [--policy FILE] [--label-manifest FILE]",
   "",
   "Judges an agent transcript (JSON array of calls, or one tool call per",
   "line) with the Airlock policy engine. Call arguments are never printed.",
@@ -45,6 +46,7 @@ function main(argv) {
   const flags = new Set();
   const files = [];
   let policyPath = null;
+  let labelManifestPath = null;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--json" || arg === "--fail-on-ask") flags.add(arg);
@@ -93,7 +95,13 @@ function main(argv) {
     }
   }
 
-  const result = judgeTranscript(text, policy);
+  let labelManifest = null;
+  if (labelManifestPath) {
+    try { labelManifest = loadLabelManifestFile(labelManifestPath); }
+    catch (err) { fail(err.message); return; }
+    for (const warning of labelManifest.warnings || []) process.stderr.write(`airlock-check: warning: ${warning}\n`);
+  }
+  const result = judgeTranscript(text, policy, { labelManifest });
   if (result.summary.total === 0) {
     fail("no recognisable tool calls found in the input");
     return;

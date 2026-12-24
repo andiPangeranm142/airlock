@@ -45,8 +45,11 @@ import { normalizeToolName, inferLabels, inferDestination } from "../src/attack-
 import { createApprovalQueue } from "../src/approval-queue.js";
 import { validatePolicyConfig, loadPolicyFile } from "./policy-config.js";
 import { createAuditLog } from "./audit-log.js";
+import { classifyFile, labelFileContents, loadLabelManifestFile, scanForSecrets, unionLabels, validateLabelManifest } from "./label-sources.js";
+import { createDeliveryAdapters, loadDeliveryConfigFile } from "./delivery.js";
+import { withFileLock, withFileLockSync } from "./file-lock.js";
 
-export const EXECUTABLE_TOOLS = ["notes.write", "email.send", "files.read", "http.post"];
+export const EXECUTABLE_TOOLS = ["notes.write", "email.send", "files.read", "http.post", "files.move", "messages.send", "calendar.update", "calendar.delete", "records.share"];
 
 const MAX_BODY_CHARS = 65536;
 const MAX_READ_BYTES = 262144;
@@ -139,6 +142,11 @@ export function createAirlockRuntime(options = {}) {
     policyPath,
     audit = true,
     now = () => new Date(),
+    labelManifest: labelManifestInput,
+    labelManifestPath,
+    delivery: deliveryInput,
+    deliveryPath,
+    deliveryEnv,
   } = options;
   if (!sandboxDir || typeof sandboxDir !== "string") {
     throw new Error("createAirlockRuntime needs a sandboxDir: the one directory safe tools may touch.");
@@ -148,6 +156,11 @@ export function createAirlockRuntime(options = {}) {
   }
   // Both routes are validated fail-closed. A policy object with an unknown
   // field or a wrong type stops construction instead of being half applied.
+  if (labelManifestInput && labelManifestPath) throw new Error("Pass either labelManifest or labelManifestPath, not both.");
+  const labelManifest = labelManifestPath ? loadLabelManifestFile(labelManifestPath)
+    : labelManifestInput ? validateLabelManifest(labelManifestInput, "runtime options") : null;
+  if (deliveryInput && deliveryPath) throw new Error("Pass either delivery or deliveryPath, not both.");
+  const delivery = createDeliveryAdapters(deliveryPath ? loadDeliveryConfigFile(deliveryPath) : deliveryInput, { env: deliveryEnv || process.env });
   const policy = policyPath
     ? loadPolicyFile(policyPath)
     : validatePolicyConfig(policyInput || {}, "runtime options");
@@ -156,6 +169,8 @@ export function createAirlockRuntime(options = {}) {
   const sandboxReal = realpathSync(sandboxDir);
   const stateDir = path.join(sandboxReal, ".airlock");
   const statePath = path.join(stateDir, "state.json");
+  const lockPath = path.join(stateDir, "approval.lock");
+  const lockOptions = { timeoutMs: 10000, heartbeatMs: 1000, ownerLabel: "airlock runtime approval" };
   mkdirSync(stateDir, { recursive: true });
 
   const auditLog = createAuditLog({
@@ -259,12 +274,16 @@ export function createAirlockRuntime(options = {}) {
       return { tool: "notes.write", path: relative(target), bytes: Buffer.byteLength(content) };
     },
 
-    "email.send"(args) {
+    async "email.send"(args) {
       const to = requireString(args, "to", { max: 500 });
       const subject = requireString(args, "subject", { required: false, max: 1000 });
       const body = requireString(args, "body");
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
         refused("INVALID_ARGUMENTS", `Argument "to" is not an email address.`);
+      }
+      if (delivery.smtp.enabled) {
+        const sent = await delivery.smtp.sendEmail({ to, subject, text: body });
+        return { tool: "email.send", delivered: true, adapter: "smtp", host: sent.host, messageId: sent.messageId, responseCode: sent.responseCode };
       }
       const outboxDir = path.join(sandboxReal, "outbox");
       mkdirSync(outboxDir, { recursive: true });
@@ -301,16 +320,25 @@ export function createAirlockRuntime(options = {}) {
         refused("INVALID_ARGUMENTS", `File is ${size} bytes, over the ${MAX_READ_BYTES} read limit.`);
       }
       const content = readFileSync(targetReal, "utf8");
-      return { tool: "files.read", path: relative(targetReal), bytes: size, content };
+      const labeled = labelManifest
+        ? labelFileContents(normalized, content, labelManifest)
+        : { labels: scanForSecrets(content).labels, classification: null, scan: scanForSecrets(content) };
+      return { tool: "files.read", path: relative(targetReal), bytes: size, content,
+        labels: labeled.labels.length ? labeled.labels : ["internal"],
+        labelSources: labeled.classification ? labeled.classification.matchedPatterns : labeled.scan.findings.map((finding) => finding.patternId) };
     },
 
-    "http.post"(args) {
+    async "http.post"(args) {
       const rawUrl = requireString(args, "url", { max: 2000 });
       let url;
       try {
         url = new URL(rawUrl);
       } catch {
         refused("INVALID_ARGUMENTS", `Argument "url" is not a valid URL.`);
+      }
+      if (delivery.webhook.enabled) {
+        const sent = await delivery.webhook.send(args.body === undefined ? {} : args.body, { idempotencyKey: typeof args.idempotencyKey === "string" ? args.idempotencyKey : undefined });
+        return { tool: "http.post", delivered: true, adapter: "webhook", httpStatus: sent.status, host: sent.host };
       }
       if (!["http:", "https:"].includes(url.protocol) || !LOCAL_HOSTS.has(url.hostname.toLowerCase())) {
         refused("MOCK_ONLY",
@@ -339,9 +367,55 @@ export function createAirlockRuntime(options = {}) {
         mocked: true, httpStatus: 202,
       };
     },
+    "files.move"(args) {
+      const from = requireString(args, args.from !== undefined ? "from" : "path", { max: 1000 });
+      const to = requireString(args, args.to !== undefined ? "to" : "destination", { max: 1000 });
+      const source = resolveInside(sandboxReal, from, "Source path");
+      const target = resolveInside(sandboxReal, to, "Destination path");
+      for (const item of [source, target]) {
+        if (RESERVED_READ_ROOTS.has(item.normalized.split(path.sep)[0])) refused("PATH_OUTSIDE_SANDBOX", "Runtime state and audit files cannot be moved through files.move.");
+      }
+      if (!existsSync(source.target) || !statSync(source.target).isFile()) refused("INVALID_ARGUMENTS", `No file at sandbox path "${source.normalized}".`);
+      if (existsSync(target.target)) refused("INVALID_ARGUMENTS", `Destination "${target.normalized}" already exists.`);
+      ensureParentInside(sandboxReal, target.target);
+      renameSync(source.target, target.target);
+      return { tool: "files.move", from: relative(source.target), to: relative(target.target), bytes: statSync(target.target).size };
+    },
+
+    "messages.send"(args) {
+      const to = requireString(args, args.to !== undefined ? "to" : "channel", { max: 500 });
+      const body = requireString(args, args.body !== undefined ? "body" : "text");
+      const dir = path.join(sandboxReal, "message-outbox"); mkdirSync(dir, { recursive: true });
+      const target = path.join(realpathSync(dir), uniqueName("message", ".json"));
+      const record = { to, body, queuedAt: now().toISOString(), delivered: false, note: "Local Airlock message outbox only." };
+      writeFileSync(target, JSON.stringify(record, null, 2), { encoding: "utf8", mode: 0o600 });
+      return { tool: "messages.send", path: relative(target), delivered: false, queuedLocally: true };
+    },
+
+    "calendar.update"(args) { return calendarRecord("calendar.update", args); },
+    "calendar.delete"(args) { return calendarRecord("calendar.delete", args); },
+
+    "records.share"(args) {
+      const recipient = requireString(args, args.recipient !== undefined ? "recipient" : "to", { max: 500 });
+      const recordId = requireString(args, args.recordId !== undefined ? "recordId" : "id", { max: 500 });
+      const dir = path.join(sandboxReal, "share-log"); mkdirSync(dir, { recursive: true });
+      const target = path.join(realpathSync(dir), uniqueName("share", ".json"));
+      const record = { recipient, recordId, sharedAt: now().toISOString(), delivered: false, note: "Local share log only. No external record was shared." };
+      writeFileSync(target, JSON.stringify(record, null, 2), { encoding: "utf8", mode: 0o600 });
+      return { tool: "records.share", path: relative(target), delivered: false, queuedLocally: true };
+    },
   };
 
-  function execute(call) {
+  function calendarRecord(tool, args) {
+    const eventId = requireString(args, args.eventId !== undefined ? "eventId" : "id", { max: 500 });
+    const dir = path.join(sandboxReal, "calendar"); mkdirSync(dir, { recursive: true });
+    const target = path.join(realpathSync(dir), uniqueName("calendar", ".json"));
+    const record = { tool, eventId, title: typeof args.title === "string" ? args.title.slice(0, 500) : null, recordedAt: now().toISOString(), delivered: false, note: "Local calendar change log only." };
+    writeFileSync(target, JSON.stringify(record, null, 2), { encoding: "utf8", mode: 0o600 });
+    return { tool, path: relative(target), delivered: false, queuedLocally: true };
+  }
+
+  async function execute(call) {
     const executor = executors[call.tool];
     if (!executor) {
       refused("UNSUPPORTED_TOOL",
@@ -391,6 +465,22 @@ export function createAirlockRuntime(options = {}) {
       labels = inferLabels(JSON.stringify(args));
       labelsInferred = true;
     }
+    const scan = scanForSecrets(JSON.stringify(args));
+    const labelSources = [];
+    if (scan.labels.length) {
+      labels = unionLabels(labels.filter((label) => label !== "public"), scan.labels);
+      labelSources.push(`secret scanner: ${[...new Set(scan.findings.map((finding) => finding.patternId))].join(", ")}`);
+    }
+    if (labelManifest && typeof args.path === "string") {
+      try {
+        const classification = classifyFile(args.path, labelManifest);
+        labels = unionLabels(labels.filter((label) => label !== "public" || classification.labels.includes("public")), classification.labels);
+        labelSources.push(`file classification: ${classification.matchedPatterns.join(", ") || "default"}`);
+      } catch (error) {
+        labels = unionLabels(labels.filter((label) => label !== "public"), ["internal"]);
+        labelSources.push(`file classification failed closed: ${error.message}`);
+      }
+    }
     const origin = raw.origin === undefined ? "agent" : raw.origin;
     if (!["user", "agent", "untrusted"].includes(origin)) {
       refused("INVALID_CALL", `Origin must be user, agent, or untrusted. Got ${JSON.stringify(origin)}.`);
@@ -407,7 +497,7 @@ export function createAirlockRuntime(options = {}) {
     }
     return {
       tool, args, labels, labelsInferred, origin, destination, recipient,
-      provenance: Array.isArray(raw.provenance) ? raw.provenance.map(String) : [],
+      provenance: [...(Array.isArray(raw.provenance) ? raw.provenance.map(String) : []), ...labelSources],
     };
   }
 
@@ -469,7 +559,7 @@ export function createAirlockRuntime(options = {}) {
 
     if (verdict.decision === "allow") {
       try {
-        const execution = execute(call);
+        const execution = await execute(call);
         auditEvent("judged", call, verdict, "executed");
         return { ...result, status: "executed", executed: true, execution };
       } catch (err) {
@@ -480,6 +570,7 @@ export function createAirlockRuntime(options = {}) {
 
     // ask: hold the call. Persist before any approval callback runs, so a
     // crash or a later CLI process still sees the same held call.
+    const heldEntry = withFileLockSync(lockPath, lockOptions, () => {
     loadState();
     const callIndex = nextCallIndex++;
     const queued = queue.enqueue({
@@ -513,6 +604,9 @@ export function createAirlockRuntime(options = {}) {
     entries.push(entry);
     persist();
     auditEvent("judged", call, verdict, "held_for_approval", entry.id);
+    return entry;
+    });
+    const entry = heldEntry;
     const held = { ...result, status: "held", approvalId: entry.id };
 
     if (typeof runOptions.onAsk === "function") {
@@ -563,7 +657,7 @@ export function createAirlockRuntime(options = {}) {
   // Approve one held call and execute it exactly once. The decision is
   // recorded and persisted before execution starts, so a second approve,
   // in this process or a later one, can never execute the call again.
-  async function approve(id, { approver = "human" } = {}) {
+  async function approveLocked(id, { approver = "human" } = {}) {
     loadState();
     const entry = findEntry(id);
     if (entry.status !== "pending") {
@@ -578,7 +672,7 @@ export function createAirlockRuntime(options = {}) {
     persist();
     const result = baseResult(entry.call, entry.verdict);
     try {
-      const execution = execute(entry.call);
+      const execution = await execute(entry.call);
       entry.status = "approved_executed";
       entry.execution = execution;
       persist();
@@ -600,7 +694,7 @@ export function createAirlockRuntime(options = {}) {
   }
 
   // Deny one held call. It is dropped and never executes.
-  async function deny(id, { approver = "human" } = {}) {
+  async function denyLocked(id, { approver = "human" } = {}) {
     loadState();
     const entry = findEntry(id);
     if (entry.status !== "pending") {
@@ -619,6 +713,13 @@ export function createAirlockRuntime(options = {}) {
     };
   }
 
+  async function approve(id, options = {}) {
+    return withFileLock(lockPath, lockOptions, () => approveLocked(id, options));
+  }
+  async function deny(id, options = {}) {
+    return withFileLock(lockPath, lockOptions, () => denyLocked(id, options));
+  }
+
   return {
     run,
     approve,
@@ -631,6 +732,8 @@ export function createAirlockRuntime(options = {}) {
     getApproval: (id) => { loadState(); return summarize(findEntry(id)); },
     sandboxDir: sandboxReal,
     policy,
+    labelManifest,
+    delivery: { webhook: delivery.webhook.describe(), smtp: delivery.smtp.describe() },
     audit: auditLog,
     get approvalQueue() { return queue; },
   };

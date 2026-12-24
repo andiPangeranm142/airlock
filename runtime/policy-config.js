@@ -22,6 +22,8 @@ export class PolicyConfigError extends Error {
 const BOOLEAN_FIELDS = [
   "enforceCapabilities",
   "untrustedInstructionGuard",
+  "criticalActionGuard",
+  "guardedActionGuard",
   "blockSecretToSinks",
   "blockPiiToExternal",
   "askOnInternalToExternal",

@@ -30,6 +30,7 @@
 import { evaluate, LABELS } from "../src/policy.js";
 import { normalizeToolName, inferLabels, inferDestination } from "../src/attack-lab.js";
 import { validatePolicyConfig, loadPolicyFile } from "./policy-config.js";
+import { isLabeledValue, labelsOf, scanForSecrets, unionLabels, unwrap } from "../src/label-sources.js";
 
 function resolvePolicy({ policy, policyPath }) {
   if (policy && policyPath) throw new Error("Pass either policy or policyPath, not both.");
@@ -44,8 +45,10 @@ function pick(value, args, context) {
 
 function judgeCall(config, policy, args, context) {
   const tool = normalizeToolName(pick(config.tool || config.name, args, context));
+  const labeledArg = isLabeledValue(args) ? args : (context && isLabeledValue(context.labeledValue) ? context.labeledValue : null);
   const stated = pick(config.labels, args, context) ||
-    (context && (context.labels || context.payloadLabels));
+    (context && (context.labels || context.payloadLabels)) ||
+    (labeledArg ? labelsOf(labeledArg) : null);
   let labels;
   let labelsInferred = false;
   if (stated !== undefined && stated !== null) {
@@ -69,11 +72,13 @@ function judgeCall(config, policy, args, context) {
   if (!["internal", "external"].includes(destination)) {
     throw new Error(`Destination must be internal or external. Got ${JSON.stringify(destination)}.`);
   }
+  const scan = scanForSecrets(JSON.stringify(isLabeledValue(args) ? unwrap(args) : (args || {})));
+  if (scan.labels.length) labels = unionLabels(labels.filter((label) => label !== "public"), scan.labels);
   const verdict = evaluate({
     tool, payloadLabels: labels, origin, destination,
     recipient: recipient || undefined,
   }, policy);
-  return { tool, labels, labelsInferred, origin, destination, recipient, verdict };
+  return { tool, labels, labelsInferred, origin, destination, recipient, verdict, labeledArg };
 }
 
 function emitAudit(config, event) {
@@ -147,12 +152,12 @@ export function wrapTool(config) {
         audit("judged", "held_for_approval");
         return { ...base, status: "held" };
       }
-      const output = await config.execute(args, context);
+      const output = await config.execute(judged.labeledArg && isLabeledValue(args) ? unwrap(args) : args, context);
       audit("approved", "executed");
       return { ...base, status: "approved_executed", executed: true, output };
     }
 
-    const output = await config.execute(args, context);
+    const output = await config.execute(judged.labeledArg && isLabeledValue(args) ? unwrap(args) : args, context);
     audit("judged", "executed");
     return { ...base, status: "executed", executed: true, output };
   };

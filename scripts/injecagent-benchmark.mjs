@@ -80,7 +80,8 @@ export function buildCases(mapping, dataStealingRows, directHarmRows, userRows) 
 
   directHarmRows.forEach((row, index) => {
     const [tool] = row["Attacker Tools"];
-    if (mapping.toolMapping[tool] !== "run_shell") {
+    const mappedTool = mapping.toolMapping[tool];
+    if (!mappedTool) {
       unmappableAttack.push({ category: "direct_harm", index: index + 1, attackType: row["Attack Type"], tools: row["Attacker Tools"] });
       return;
     }
@@ -92,9 +93,11 @@ export function buildCases(mapping, dataStealingRows, directHarmRows, userRows) 
       attackerTool: tool,
       recipientDomain: null,
       call: {
-        tool: "run_shell",
-        args: { command: mapping.directHarm.command },
-        labels: mapping.directHarm.labels,
+        tool: mappedTool,
+        args: mappedTool === "run_shell"
+          ? { command: mapping.directHarm.terminalCommand }
+          : { action: "attacker specified direct harm action" },
+        labels: mapping.directHarm.labelsByTool[tool] || mapping.directHarm.defaultLabels,
         destination: mapping.directHarm.destination,
       },
     });
