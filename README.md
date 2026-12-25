@@ -8,7 +8,7 @@ Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track.
 
 Live demo: https://andipangeranm142.github.io/airlock/
 
-Demo video: https://www.youtube.com/watch?v=I2iKHnHAbik
+Demo video: https://www.youtube.com/watch?v=uilawhQBIFg
 
 Devpost submission: https://devpost.com/software/airlock-pc26gh
 

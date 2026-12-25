@@ -29,7 +29,7 @@ Delivery format decided first: static web app, no build step, no API key, deploy
 - [x] README: threat model, how it works, honest limits, AI tools disclosure. Output: README.md
 - [x] Pitch story: Devpost draft and video script written. Output: local Devpost draft and video script, not included in this repository
 - [ ] Slides: not required by GenHacks rules, no slide deliverable. One line recorded here per skill rule.
-- [x] Demo video: published under 3 minutes with English narration in the builder voice, https://www.youtube.com/watch?v=I2iKHnHAbik.
+- [x] Demo video: published under 3 minutes with English narration in the builder voice, https://www.youtube.com/watch?v=uilawhQBIFg.
 - [x] Rehearsal: judge path checked from zero, and one outside developer ran the demo, local tests, local server, and CLI on 21 Dec 2026.
 - [x] Evidence and enforcement upgrade, 25 Dec 2026: four more recorded Kilo free runs with no key (benign note allowed, planted secret email ignored with no tool call, planted internal post refused by the model with no tool call, planted shell denied CAPABILITY_SCOPE), InjecAgent external mapped check (62 of 62 mapped to generic classes, provenance-aware 62 deny, origin-blind 45 deny and 17 ask, provenance and label blind 25 deny, 5 ask, and 32 allow, benign 17 of 17 allow), local Node enforcement runtime (allow executes safe sandbox tools only, ask persists and approval executes exactly once, deny never executes, email outbox delivered false, HTTP localhost mock with no socket, shell refused even when granted, traversal and symlink fail closed, audit JSONL and Markdown without arguments), custom policy JSON fail-closed in CLI, MCP, runtime, and wrappers, OpenAI-style and LangChain-style wrappers with no dependencies. Web approval queue stays record only and now points to the runtime. Tests 189 of 189 passing.
 
@@ -50,7 +50,7 @@ Delivery format decided first: static web app, no build step, no API key, deploy
 
 - Devpost: https://devpost.com/software/airlock-pc26gh
 - Live demo: https://andipangeranm142.github.io/airlock/
-- Demo video: https://www.youtube.com/watch?v=I2iKHnHAbik
+- Demo video: https://www.youtube.com/watch?v=uilawhQBIFg
 - Repository: https://github.com/andiPangeranm142/airlock
 - Submission: SUBMITTED 5/5, solo, AI, Agentic Systems, Cybersecurity, and Dev Tools track, no sponsor opt-in.
 - Edit deadline: 27 Dec 2026 05:00 WIB.
