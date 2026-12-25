@@ -14,4 +14,4 @@ Usefulness rating: 8 of 10. The developer would use Airlock again to gate local 
 
 Boundary: one outside developer integrating and running Airlock locally in their own workflow. Not a customer, not production, not mass adoption.
 
-Screenshots: https://airlock-evidence-maskur-ramadhan.netlify.app/
+Separate outside judge-journey screenshots of the demo DENY, ALLOW, and ASK examples, not screenshots of this integration run: https://airlock-evidence-maskur-ramadhan.netlify.app/

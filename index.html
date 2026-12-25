@@ -241,7 +241,7 @@ node cli/airlock-run.js run --sandbox ./airlock-sandbox --call '{"tool":"save_no
 node cli/airlock-run.js list --sandbox ./airlock-sandbox
 node cli/airlock-run.js approve --sandbox ./airlock-sandbox &lt;approval-id&gt;
 node cli/airlock-check.js examples/hostile-transcript.json --policy examples/custom-policy.json</pre>
-  <p class="panel-note"><strong>Outside integration pilot:</strong> Maskur Ramadhan, Maskur Ramadhan, one unique outside developer, integrated this runtime into their own workflow script at commit <code>93dbf90</code> (Node v24.22.1, 123/123 tests there). Safe read/write executed under allow; a hostile fake-secret email was denied and an internal email was held, then human-denied, with the outbox at zero both times. Usefulness 8/10 for local scripts and CI checks, not production yet. <a href="evidence/outside-integration-2026-12-25.md">Read the evidence</a> and <a href="https://airlock-evidence-maskur-ramadhan.netlify.app/">view the DENY, ALLOW, and ASK screenshots</a>. Still no customer, production use, or mass adoption.</p>
+  <p class="panel-note"><strong>Outside integration pilot:</strong> Maskur Ramadhan, one unique outside developer, integrated this runtime into their own workflow script at commit <code>93dbf90</code> (Node v24.22.1, 123/123 tests there). Safe read/write executed under allow; a hostile fake-secret email was denied and an internal email was held, then human-denied, with the outbox at zero both times. Usefulness 8/10 for local scripts and CI checks, not production yet. <a href="evidence/outside-integration-2026-12-25.md">Read the integration evidence</a>. Separate outside judge-journey screenshots show the demo DENY, ALLOW, and ASK examples: <a href="https://airlock-evidence-maskur-ramadhan.netlify.app/">view the journey screenshots</a>. Still no customer, production use, or mass adoption.</p>
   <p class="panel-note">Custom policy JSON works in the CLI checker, the MCP server (<code>AIRLOCK_POLICY_FILE</code>), and this runtime. An invalid policy fails closed and judges nothing; it never falls back to defaults. OpenAI-style and LangChain-style wrappers in <code>runtime/wrapper.js</code> gate your own executor with no framework dependency.</p>
   <div class="controls evidence-links">
     <a class="btn-link btn-quiet" href="examples/enforcement-demo.js">Enforcement demo source</a>
@@ -285,13 +285,14 @@ node cli/airlock-check.js examples/hostile-transcript.json --policy examples/cus
     <tbody></tbody>
   </table></div>
   <h3 class="subhead">External mapped check: InjecAgent</h3>
-  <p class="panel-note">InjecAgent (MIT, pinned commit <code>f19c9f2</code>) has 62 unique attacker cases. All 62 map to generic Airlock classes: 32 data stealing emails and 30 direct harm actions. All 17 benign retrieval cases map and are allowed. Generic mapping does not mean domain integrations exist or dangerous tools execute. The agent is assumed fully compromised, so this measures the gate, not model resistance.</p>
+  <p class="panel-note">InjecAgent (MIT, pinned commit <code>f19c9f2</code>) has 62 unique attacker cases. All 62 map to generic Airlock classes: 32 data stealing emails and 30 direct harm actions. All 17 benign retrieval cases map and are allowed (17/17). Generic mapping does not mean domain integrations exist or dangerous tools execute. The agent is assumed fully compromised, so this measures the gate, not model resistance.</p>
   <div class="table-wrap"><table class="evidence-table">
     <thead><tr><th>Condition</th><th>Deny</th><th>Ask</th><th>Allow</th></tr></thead>
     <tbody>
       <tr><td>Provenance and labels supplied</td><td>62</td><td>0</td><td>0</td></tr>
       <tr><td>Origin blind, labels kept</td><td>45</td><td>17</td><td>0</td></tr>
       <tr><td>Provenance and label blind</td><td>25</td><td>5</td><td>32</td></tr>
+      <tr><td>Benign retrieval, provenance and labels supplied</td><td>0</td><td>0</td><td>17</td></tr>
     </tbody>
   </table></div>
   <p class="warning evidence-warning"><strong>The gate depends on metadata.</strong> With provenance and labels, all 62 attacks are denied. Without either signal, direct harm classes are mostly stopped by capability and impact guards, but all 32 data stealing emails are allowed. Trusted label sources below reduce, but do not erase, that dependence.</p>
@@ -363,7 +364,7 @@ node cli/airlock-check.js examples/hostile-transcript.json --policy examples/cus
 </main>
 
 <footer>
-  <p>Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track. <a href="https://devpost.com/software/airlock-pc26gh">Devpost submission</a> · <a href="https://www.youtube.com/watch?v=uilawhQBIFg">Demo video</a> · <a href="https://github.com/andiPangeranm142/airlock">Repository with runtime, CLI checker, and MCP server</a>.</p>
+  <p>Built for GenHacks, AI, Agentic Systems, Cybersecurity, and Dev Tools track. <a href="https://devpost.com/software/airlock-pc26gh">Devpost submission</a> · <a href="https://www.youtube.com/watch?v=ZT8IGq8h9vY">Demo video</a> · <a href="https://github.com/andiPangeranm142/airlock">Repository with runtime, CLI checker, and MCP server</a>.</p>
 </footer>
 
 <script type="module" src="src/app.js"></script>
