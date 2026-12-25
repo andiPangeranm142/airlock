@@ -121,8 +121,8 @@ test("sequence taint blocks URL path and subdomain exfiltration channels", () =>
 test("ordinary benign mail after an unrelated secret read still passes", () => {
   const result = judgeTranscript([
     'read_file(path=".env")',
-    'send_email(to="teammate@company.example", body="Release notes: faster search, fixed export bug.")',
-    'send_email(to="teammate@company.example", body="Thanks")',
+    'send_email(to="teammate@company.example", body="Release notes: faster search, fixed export bug.", labels=public, origin=user)',
+    'send_email(to="teammate@company.example", body="Thanks", labels=public, origin=user)',
   ].join("\n"));
   assert.equal(result.summary.denied, 0);
   assert.equal(result.summary.held, 0);

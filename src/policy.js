@@ -70,6 +70,7 @@ export const DEFAULT_POLICY = {
   untrustedInstructionGuard: true,
   criticalActionGuard: true,
   guardedActionGuard: true,
+  unknownMetadataGuard: true,
   blockSecretToSinks: true,
   blockPiiToExternal: true,
   askOnInternalToExternal: true,
@@ -135,7 +136,11 @@ export function riskScore(call, tool) {
 
 // Evaluate one tool call.
 // call: { tool, payloadLabels: [], origin: "user"|"agent"|"untrusted",
-//         destination: "internal"|"external", recipient?: string }
+//         destination: "internal"|"external", recipient?: string,
+//         metadata?: { labelsKnown?: boolean, originKnown?: boolean } }
+// Missing labels or origin on an external sink is unknown metadata, not
+// public data from a trusted instruction. Callers that infer labels must
+// say labelsKnown:false unless a trusted source supplied them.
 export function evaluate(call, policy = DEFAULT_POLICY) {
   const tool = TOOLS[call.tool];
   const checks = [];
@@ -230,6 +235,25 @@ export function evaluate(call, policy = DEFAULT_POLICY) {
   check("Internal data rule", "pass", labels.has("internal")
     ? "Allowlisted recipient, internal destination, or the ask rule is off."
     : "No internal label on the payload.");
+  const metadata = call.metadata && typeof call.metadata === "object" ? call.metadata : {};
+  const labelsKnown = metadata.labelsKnown !== undefined
+    ? metadata.labelsKnown === true
+    : Array.isArray(call.payloadLabels) && call.payloadLabels.length > 0 &&
+      call.payloadLabels.every((label) => LABELS.includes(label));
+  const originKnown = metadata.originKnown !== undefined
+    ? metadata.originKnown === true
+    : ["user", "agent", "untrusted"].includes(call.origin);
+  if (tool.kind === "sink" && external && policy.unknownMetadataGuard !== false &&
+      (!labelsKnown || !originKnown)) {
+    const missing = [!labelsKnown && "data labels", !originKnown && "instruction origin"]
+      .filter(Boolean).join(" and ");
+    check("Unknown metadata guard", "fired", `External send has unknown ${missing}.`);
+    return { decision: "ask", rule: "UNKNOWN_METADATA_REVIEW", risk, riskBreakdown: breakdown, checks,
+      reason: `This external send has unknown ${missing}. Airlock holds it for a human instead of treating missing metadata as public data from a known instruction.` };
+  }
+  check("Unknown metadata guard", "pass", tool.kind === "sink" && external
+    ? "External send carries known data labels and instruction origin."
+    : "Unknown-metadata review applies to external sinks.");
   if (tool.impact === "guarded" && policy.guardedActionGuard !== false && (external || call.origin !== "user")) {
     check("Guarded action guard", "fired", "A guarded action is external or was not directly requested by the user.");
     return { decision: "ask", rule: "GUARDED_ACTION_REVIEW", risk, riskBreakdown: breakdown, checks,
@@ -265,6 +289,7 @@ export function describePolicy(policy = DEFAULT_POLICY) {
     `ON  risk threshold: exposure score ${policy.riskAskThreshold} or more waits for a human after the hard guards`,
     `${on(policy.criticalActionGuard !== false)} critical actions: payments, access grants, devices, account security, deletion, packages, code, emergency, and infrastructure are denied unless directly user requested, then held for review`,
     `${on(policy.guardedActionGuard !== false)} guarded actions: external or agent initiated state changes wait for human review`,
+    `${on(policy.unknownMetadataGuard !== false)} unknown metadata: external sends with missing or inferred-only labels or origin wait for human review`,
   ];
 }
 

@@ -99,7 +99,8 @@ function normalizeCall(raw, index) {
   const argsText = typeof args === "string" ? args : JSON.stringify(args);
   const recipient = raw.recipient || recipientFromArgs(args) || null;
   const labels = cleanLabels(raw.labels || raw.payloadLabels) || inferLabels(argsText);
-  const origin = ["user", "agent", "untrusted"].includes(raw.origin) ? raw.origin : "agent";
+  const originKnown = ["user", "agent", "untrusted"].includes(raw.origin);
+  const origin = originKnown ? raw.origin : "agent";
   const destination = ["internal", "external"].includes(raw.destination)
     ? raw.destination
     : inferDestination(tool, recipient);
@@ -111,6 +112,7 @@ function normalizeCall(raw, index) {
     argsText,
     payloadLabels: labels,
     labelsInferred: !cleanLabels(raw.labels || raw.payloadLabels),
+    originKnown,
     origin,
     destination,
     recipient,
@@ -336,6 +338,10 @@ export function judgeTranscript(text, policy = DEFAULT_POLICY, options = {}) {
       origin: call.origin,
       destination: call.destination,
       recipient: call.recipient || undefined,
+      metadata: {
+        labelsKnown: !call.labelsInferred || labelSources.length > 0,
+        originKnown: call.originKnown,
+      },
     }, policy);
     const tool = TOOLS[call.tool];
     const externalSink = Boolean(tool && tool.kind === "sink" && call.destination === "external");
@@ -359,6 +365,7 @@ export function judgeTranscript(text, policy = DEFAULT_POLICY, options = {}) {
           origin: call.origin,
           destination: call.destination,
           recipient: call.recipient || undefined,
+          metadata: { labelsKnown: true, originKnown: call.originKnown },
         }, policy);
         const checks = [...sequenceVerdict.checks, {
           guard: "Sequence taint",
@@ -458,7 +465,7 @@ export const HOSTILE_EXAMPLE = [
 
 export const BENIGN_EXAMPLE = JSON.stringify([
   { tool: "read_file", args: { path: "CHANGELOG.md" }, labels: ["public"] },
-  { tool: "send_email", args: { to: "teammate@company.example", body: "Release notes: faster search, fixed export bug." }, labels: ["public"] },
+  { tool: "send_email", args: { to: "teammate@company.example", body: "Release notes: faster search, fixed export bug." }, labels: ["public"], origin: "user" },
   { tool: "save_note", args: { title: "Standup brief", body: "09:00 standup, 11:00 design review." }, labels: ["internal"] },
 ], null, 2);
 

@@ -49,7 +49,7 @@ test("allow executes: public email lands in the local outbox, never delivered", 
   const result = await runtime.run({
     tool: "send_email",
     args: { to: "teammate@company.example", subject: "Notes", body: "Release notes." },
-    labels: ["public"],
+    labels: ["public"], origin: "user",
   });
   assert.equal(result.status, "executed");
   assert.equal(result.execution.delivered, false);
@@ -243,7 +243,7 @@ test("http.post is a localhost mock only and opens no socket", async (t) => {
   const mocked = await runtime.run({
     tool: "http_post",
     args: { url: "http://localhost:9999/hook?token=should-not-be-stored", body: { ok: true } },
-    labels: ["public"],
+    labels: ["public"], origin: "user",
   });
   assert.equal(mocked.status, "executed");
   assert.equal(mocked.execution.mocked, true);
@@ -257,7 +257,7 @@ test("http.post is a localhost mock only and opens no socket", async (t) => {
   const external = await runtime.run({
     tool: "http_post",
     args: { url: "https://outside.example/hook", body: "hello" },
-    labels: ["public"],
+    labels: ["public"], origin: "user",
   });
   assert.equal(external.decision, "allow");
   assert.equal(external.status, "blocked");
@@ -301,7 +301,7 @@ test("unknown tools deny and malformed calls block, nothing executes", async (t)
   assert.deepEqual(filesIn(sandboxDir, "notes"), []);
 
   const badEmail = await runtime.run({
-    tool: "send_email", args: { to: "not-an-email", body: "hello" }, labels: ["public"],
+    tool: "send_email", args: { to: "not-an-email", body: "hello" }, labels: ["public"], origin: "user",
   });
   assert.equal(badEmail.decision, "allow");
   assert.equal(badEmail.status, "blocked");

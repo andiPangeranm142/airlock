@@ -139,7 +139,7 @@ test("every verdict carries a guard by guard audit trail", () => {
   const allowed = evaluate({ tool: "notes.write", payloadLabels: ["public"], origin: "agent", destination: "internal" });
   assert.equal(allowed.decision, "allow");
   assert.ok(allowed.checks.every((c) => c.result === "pass"));
-  assert.equal(allowed.checks.length, 9);
+  assert.equal(allowed.checks.length, 10);
 });
 
 test("trace records input values with labels and provenance", () => {
@@ -162,7 +162,7 @@ test("scenario library covers sixteen attacks and eight benign tasks", () => {
 
 test("readable policy text follows the switches", () => {
   const lines = describePolicy();
-  assert.equal(lines.length, 10);
+  assert.equal(lines.length, 11);
   assert.ok(lines[0].startsWith("ON "));
   assert.ok(lines[0].includes("email.send"));
   assert.ok(!lines[0].includes("shell.exec,"));

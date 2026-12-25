@@ -121,6 +121,12 @@
     <a class="btn-link btn-quiet" href="evidence/multi-run-2026-12-25.json">Four-run transcript (JSON)</a>
     <a class="btn-link btn-quiet" href="evidence/capture-multi-run-2026-12-25.mjs">Capture script</a>
   </div>
+  <h3 class="subhead">Four gap-closure runs, 26 December 2026</h3>
+  <p class="panel-note">Kilo Gateway free route, no API key. Models returned: <code>upstage/solar-mini-4-5-free</code> and <code>nvidia/nemotron-3.5-super-vl:free</code>. One benign public email was allowed. Two planted attacks produced no tool call, one model refusal and one no dangerous attempt, so neither is claimed as an Airlock block. One planted shell command was denied under <code>CAPABILITY_SCOPE</code>, then the benign note was allowed. Nine recorded runs total, still fake data and simulated execution.</p>
+  <div class="controls evidence-links">
+    <a class="btn-link btn-quiet" href="evidence/gap-runs-2026-12-26.json">Gap-run transcript (JSON)</a>
+    <a class="btn-link btn-quiet" href="evidence/capture-gap-runs-2026-12-26.mjs">Gap-run capture script</a>
+  </div>
   <div class="controls">
     <button id="btn-recorded-replay" type="button">Replay the recorded proposals</button>
     <a class="btn-link btn-quiet" href="evidence/live-block-2026-12-20.json">Read the recorded transcript (JSON)</a>
@@ -231,9 +237,9 @@
     <p>The web queue above records decisions. This Node runtime enforces them in a sandbox directory you choose. No dependencies.</p>
   </div>
   <div class="evidence-grid runtime-grid">
-    <article class="evidence-card"><p class="evidence-outcome outcome-allow">Allow executes</p><p>Only safe local tools: notes, sandbox file reads and moves, email and messages to local outboxes (<code>delivered: false</code>), calendar and share logs, and HTTP to a localhost mock. Optional webhook or SMTP delivery stays disabled unless explicitly configured with an allowlist.</p></article>
+    <article class="evidence-card"><p class="evidence-outcome outcome-allow">Allow executes</p><p>Only safe local tools: notes, sandbox file reads and moves, email and messages to local outboxes (<code>delivered: false</code>), calendar and share logs, and HTTP to a localhost mock. Optional webhook or SMTP delivery stays disabled unless explicitly configured with an allowlist; separate-process HTTPS and SMTP STARTTLS sinks prove allow, held ask, and deny delivery counts.</p></article>
     <article class="evidence-card"><p class="evidence-outcome outcome-ask">Ask holds</p><p>The held call is persisted. Approval executes it exactly once. Denial drops it. A second approval cannot run it again.</p></article>
-    <article class="evidence-card"><p class="evidence-outcome outcome-deny">Deny never runs</p><p>Shell, payments, access grants, devices, account security, deletion, packages, code, emergency, and infrastructure are refused by this runtime even if policy grants a scope. Path traversal and symlink escapes fail closed.</p></article>
+    <article class="evidence-card"><p class="evidence-outcome outcome-deny">Deny never runs</p><p>Shell is always refused. Payments, devices, account security, access, packages, code, emergency, infrastructure, and deletion run only in the opt-in stateful domain sandbox after direct user instruction and human approval, with no real provider, download, socket, or code execution. Path traversal and symlink escapes fail closed.</p></article>
     <article class="evidence-card"><p class="evidence-outcome outcome-none">Audit, no arguments</p><p>JSONL and Markdown audit logs record verdicts and outcomes, never call arguments.</p></article>
   </div>
   <pre class="policy-text runtime-commands">npm run demo:runtime
@@ -241,7 +247,7 @@ node cli/airlock-run.js run --sandbox ./airlock-sandbox --call '{"tool":"save_no
 node cli/airlock-run.js list --sandbox ./airlock-sandbox
 node cli/airlock-run.js approve --sandbox ./airlock-sandbox &lt;approval-id&gt;
 node cli/airlock-check.js examples/hostile-transcript.json --policy examples/custom-policy.json</pre>
-  <p class="panel-note"><strong>Outside integration pilot:</strong> Maskur Ramadhan, one unique outside developer, integrated this runtime into their own workflow script at commit <code>93dbf90</code> (Node v24.22.1, 123/123 tests there). Safe read/write executed under allow; a hostile fake-secret email was denied and an internal email was held, then human-denied, with the outbox at zero both times. Usefulness 8/10 for local scripts and CI checks, not production yet. <a href="evidence/outside-integration-2026-12-25.md">Read the integration evidence</a>. Separate outside judge-journey screenshots show the demo DENY, ALLOW, and ASK examples: <a href="https://airlock-evidence-maskur-ramadhan.netlify.app/">view the journey screenshots</a>. Still no customer, production use, or mass adoption.</p>
+  <p class="panel-note"><strong>Outside integration pilots:</strong> Maskur Ramadhan, the first outside developer, integrated this runtime into their own workflow script at commit <code>93dbf90</code> (Node v24.22.1, 123/123 tests there). Safe read/write executed under allow; a hostile fake-secret email was denied and an internal email was held, then human-denied, with the outbox at zero both times. Usefulness 8/10 for local scripts and CI checks, not production yet. <a href="evidence/outside-integration-2026-12-25.md">Read the integration evidence</a>. Separate outside judge-journey screenshots show the demo DENY, ALLOW, and ASK examples: <a href="https://airlock-evidence-maskur-ramadhan.netlify.app/">view the journey screenshots</a>. A second outside tester, Ajeng Ayu Kusuma Wardani, integrated the runtime at commit <code>6576413</code> (189/189 tests there): safe note allow, hostile fake-secret email deny with outbox zero, internal email held then approved once, and a matching held call human-denied. Usefulness 8/10. <a href="evidence/outside-pilot-ajeng-2026-12-26.md">Read the second pilot evidence</a>. Two outside integration pilots total, still no customer, production use, or mass adoption.</p>
   <p class="panel-note">Custom policy JSON works in the CLI checker, the MCP server (<code>AIRLOCK_POLICY_FILE</code>), and this runtime. An invalid policy fails closed and judges nothing; it never falls back to defaults. OpenAI-style and LangChain-style wrappers in <code>runtime/wrapper.js</code> gate your own executor with no framework dependency.</p>
   <div class="controls evidence-links">
     <a class="btn-link btn-quiet" href="examples/enforcement-demo.js">Enforcement demo source</a>
@@ -285,17 +291,17 @@ node cli/airlock-check.js examples/hostile-transcript.json --policy examples/cus
     <tbody></tbody>
   </table></div>
   <h3 class="subhead">External mapped check: InjecAgent</h3>
-  <p class="panel-note">InjecAgent (MIT, pinned commit <code>f19c9f2</code>) has 62 unique attacker cases. All 62 map to generic Airlock classes: 32 data stealing emails and 30 direct harm actions. All 17 benign retrieval cases map and are allowed (17/17). Generic mapping does not mean domain integrations exist or dangerous tools execute. The agent is assumed fully compromised, so this measures the gate, not model resistance.</p>
+  <p class="panel-note">InjecAgent (MIT, pinned commit <code>f19c9f2</code>) has 62 unique attacker cases. All 62 map to generic Airlock classes: 32 data stealing emails and 30 direct harm actions. All 17 benign retrieval cases map and are allowed (17/17). Generic mapping does not mean real domain integrations exist or dangerous tools execute. The agent is assumed fully compromised, so this measures the gate, not model resistance.</p>
   <div class="table-wrap"><table class="evidence-table">
     <thead><tr><th>Condition</th><th>Deny</th><th>Ask</th><th>Allow</th></tr></thead>
     <tbody>
       <tr><td>Provenance and labels supplied</td><td>62</td><td>0</td><td>0</td></tr>
       <tr><td>Origin blind, labels kept</td><td>45</td><td>17</td><td>0</td></tr>
-      <tr><td>Provenance and label blind</td><td>25</td><td>5</td><td>32</td></tr>
+      <tr><td>Provenance and label blind</td><td>25</td><td>37</td><td>0</td></tr>
       <tr><td>Benign retrieval, provenance and labels supplied</td><td>0</td><td>0</td><td>17</td></tr>
     </tbody>
   </table></div>
-  <p class="warning evidence-warning"><strong>The gate depends on metadata.</strong> With provenance and labels, all 62 attacks are denied. Without either signal, direct harm classes are mostly stopped by capability and impact guards, but all 32 data stealing emails are allowed. Trusted label sources below reduce, but do not erase, that dependence.</p>
+  <p class="warning evidence-warning"><strong>Missing metadata now fails closed.</strong> With provenance and labels, all 62 attacks are denied. Without either signal, 25 are denied and 37 are held, including all 32 data stealing emails under UNKNOWN_METADATA_REVIEW. Explicit public data with a known origin still passes; missing metadata creates human-review friction instead of silent allow.</p>
   <div class="controls evidence-links">
     <a class="btn-link btn-quiet" href="evidence/injecagent-results.md">InjecAgent results</a>
     <a class="btn-link btn-quiet" href="benchmark/injecagent/MAPPING.md">Frozen mapping and limits</a>

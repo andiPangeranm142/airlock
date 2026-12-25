@@ -20,7 +20,7 @@ function spyExecutor(output = { queued: true }) {
 
 test("wrapTool runs the executor once on allow and returns its output", async () => {
   const { calls, execute } = spyExecutor();
-  const sendEmail = wrapTool({ tool: "send_email", labels: ["public"], execute });
+  const sendEmail = wrapTool({ tool: "send_email", labels: ["public"], origin: "user", execute });
   const result = await sendEmail({ to: "teammate@company.example", body: "Release notes." });
   assert.equal(result.status, "executed");
   assert.equal(result.executed, true);
@@ -146,7 +146,7 @@ test("openai handler gates tool calls and replies in tool message shape", async 
       name: "send_email",
       arguments: JSON.stringify({ to: "teammate@company.example", body: "Release notes." }),
     },
-  }, { labels: ["public"] });
+  }, { labels: ["public"], origin: "user" });
   const allowed = JSON.parse(allowedReply.content);
   assert.equal(allowed.status, "executed");
   assert.deepEqual(allowed.output, { queued: true });

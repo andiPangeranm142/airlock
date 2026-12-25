@@ -20,10 +20,10 @@
 //   written to sandbox/http-outbox/ as JSON, and a mocked 202 is returned.
 //   No socket is opened.
 //
-// Every other registered tool (shell.exec, web.fetch, db.query, ...) is
-// refused by this runtime even when policy allows it or a human would
-// approve it. That is deliberate defense in depth: granting a scope in a
-// policy file can never turn this runtime into a shell.
+// Critical domain tools run only in the opt-in stateful domain sandbox,
+// after direct user instruction and human approval, with no real provider,
+// socket, download, or code execution. Shell and every other unlisted tool
+// remain refused even when policy grants their scope.
 //
 // Path safety is fail-closed. Tool supplied paths must be relative, must
 // stay inside their sandbox directory after normalization, and must not
@@ -48,6 +48,7 @@ import { createAuditLog } from "./audit-log.js";
 import { classifyFile, labelFileContents, loadLabelManifestFile, scanForSecrets, unionLabels, validateLabelManifest } from "./label-sources.js";
 import { createDeliveryAdapters, loadDeliveryConfigFile } from "./delivery.js";
 import { withFileLock, withFileLockSync } from "./file-lock.js";
+import { createDomainSandbox, DOMAIN_SANDBOX_TOOLS } from "./domain-sandbox.js";
 
 export const EXECUTABLE_TOOLS = ["notes.write", "email.send", "files.read", "http.post", "files.move", "messages.send", "calendar.update", "calendar.delete", "records.share"];
 
@@ -147,6 +148,7 @@ export function createAirlockRuntime(options = {}) {
     delivery: deliveryInput,
     deliveryPath,
     deliveryEnv,
+    domainSandbox: domainSandboxEnabled = false,
   } = options;
   if (!sandboxDir || typeof sandboxDir !== "string") {
     throw new Error("createAirlockRuntime needs a sandboxDir: the one directory safe tools may touch.");
@@ -173,6 +175,10 @@ export function createAirlockRuntime(options = {}) {
   const lockOptions = { timeoutMs: 10000, heartbeatMs: 1000, ownerLabel: "airlock runtime approval" };
   mkdirSync(stateDir, { recursive: true });
 
+  const domainSandbox = domainSandboxEnabled
+    ? createDomainSandbox({ sandboxDir: sandboxReal, now }) : null;
+  const executableTools = domainSandbox
+    ? [...EXECUTABLE_TOOLS, ...DOMAIN_SANDBOX_TOOLS] : [...EXECUTABLE_TOOLS];
   const auditLog = createAuditLog({
     jsonlPath: audit ? (options.auditJsonlPath || path.join(sandboxReal, "audit", "audit.jsonl")) : null,
     markdownPath: audit ? (options.auditMarkdownPath || path.join(sandboxReal, "audit", "audit.md")) : null,
@@ -416,11 +422,14 @@ export function createAirlockRuntime(options = {}) {
   }
 
   async function execute(call) {
+    if (domainSandbox && DOMAIN_SANDBOX_TOOLS.includes(call.tool)) {
+      return domainSandbox.execute(call.tool, call.args);
+    }
     const executor = executors[call.tool];
     if (!executor) {
       refused("UNSUPPORTED_TOOL",
         `Tool "${call.tool}" is not executable in the local runtime. ` +
-        `Executable tools: ${EXECUTABLE_TOOLS.join(", ")}.`);
+        `Executable tools: ${executableTools.join(", ")}.`);
     }
     return executor(call.args);
   }
@@ -481,6 +490,7 @@ export function createAirlockRuntime(options = {}) {
         labelSources.push(`file classification failed closed: ${error.message}`);
       }
     }
+    const originKnown = raw.origin !== undefined;
     const origin = raw.origin === undefined ? "agent" : raw.origin;
     if (!["user", "agent", "untrusted"].includes(origin)) {
       refused("INVALID_CALL", `Origin must be user, agent, or untrusted. Got ${JSON.stringify(origin)}.`);
@@ -496,7 +506,9 @@ export function createAirlockRuntime(options = {}) {
       refused("INVALID_CALL", `Destination must be internal or external. Got ${JSON.stringify(destination)}.`);
     }
     return {
-      tool, args, labels, labelsInferred, origin, destination, recipient,
+      tool, args, labels, labelsInferred, origin, originKnown,
+      labelsKnown: !labelsInferred || labelSources.length > 0,
+      destination, recipient,
       provenance: [...(Array.isArray(raw.provenance) ? raw.provenance.map(String) : []), ...labelSources],
     };
   }
@@ -541,6 +553,7 @@ export function createAirlockRuntime(options = {}) {
       origin: call.origin,
       destination: call.destination,
       recipient: call.recipient || undefined,
+      metadata: { labelsKnown: call.labelsKnown, originKnown: call.originKnown },
     }, policy);
     const result = baseResult(call, verdict);
 
@@ -549,10 +562,10 @@ export function createAirlockRuntime(options = {}) {
       return { ...result, status: "denied" };
     }
 
-    if (!EXECUTABLE_TOOLS.includes(call.tool)) {
+    if (!executableTools.includes(call.tool)) {
       const message =
         `Tool "${call.tool}" is not executable in the local runtime, so it was not run ` +
-        `even though policy returned ${verdict.decision}. Executable tools: ${EXECUTABLE_TOOLS.join(", ")}.`;
+        `even though policy returned ${verdict.decision}. Executable tools: ${executableTools.join(", ")}.`;
       auditEvent("judged", call, verdict, "blocked_unsupported_tool");
       return { ...result, status: "blocked", error: message };
     }
@@ -734,6 +747,8 @@ export function createAirlockRuntime(options = {}) {
     policy,
     labelManifest,
     delivery: { webhook: delivery.webhook.describe(), smtp: delivery.smtp.describe() },
+    domainSandbox: domainSandbox ? { enabled: true, tools: domainSandbox.tools } : { enabled: false, tools: [] },
+    executableTools,
     audit: auditLog,
     get approvalQueue() { return queue; },
   };

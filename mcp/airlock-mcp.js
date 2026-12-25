@@ -89,7 +89,9 @@ function checkCall(args = {}) {
   const effectiveLabels = scan.labels.length
     ? unionLabels(labels.filter((label) => label !== "public"), scan.labels)
     : labels;
-  const verdict = evaluate({ tool, payloadLabels: effectiveLabels, origin, destination, recipient: recipient || undefined }, ACTIVE_POLICY);
+  const verdict = evaluate({ tool, payloadLabels: effectiveLabels, origin, destination, recipient: recipient || undefined,
+    metadata: { labelsKnown: (Array.isArray(args.labels) && args.labels.length > 0) || scan.labels.length > 0,
+      originKnown: ["user", "agent", "untrusted"].includes(args.origin) } }, ACTIVE_POLICY);
   return {
     tool,
     payloadLabels: effectiveLabels,

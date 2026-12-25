@@ -60,7 +60,8 @@ function judgeCall(config, policy, args, context) {
     labels = inferLabels(JSON.stringify(args || {}));
     labelsInferred = true;
   }
-  const origin = pick(config.origin, args, context) || (context && context.origin) || "agent";
+  const statedOrigin = pick(config.origin, args, context) || (context && context.origin);
+  const origin = statedOrigin || "agent";
   if (!["user", "agent", "untrusted"].includes(origin)) {
     throw new Error(`Origin must be user, agent, or untrusted. Got ${JSON.stringify(origin)}.`);
   }
@@ -77,6 +78,7 @@ function judgeCall(config, policy, args, context) {
   const verdict = evaluate({
     tool, payloadLabels: labels, origin, destination,
     recipient: recipient || undefined,
+    metadata: { labelsKnown: !labelsInferred || scan.labels.length > 0, originKnown: Boolean(statedOrigin) },
   }, policy);
   return { tool, labels, labelsInferred, origin, destination, recipient, verdict, labeledArg };
 }

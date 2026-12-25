@@ -142,7 +142,7 @@ function isLoopbackHost(host) {
 const WEBHOOK_FIELDS = [
   "enabled", "url", "allowedHosts", "allowedUrls", "method", "timeoutMs",
   "maxRequestBytes", "maxResponseBytes", "maxRedirects",
-  "allowInsecureLoopbackHttp", "auth",
+  "allowInsecureLoopbackHttp", "auth", "tls",
 ];
 const WEBHOOK_AUTH_FIELDS = ["type", "envVar", "usernameEnvVar", "headerName"];
 const WEBHOOK_METHODS = ["POST", "PUT", "PATCH"];
@@ -230,7 +230,7 @@ function validateWebhookConfig(raw) {
     enabled: false, url: null, allowedHosts: [], allowedUrls: [],
     method: "POST", timeoutMs: 10000, maxRequestBytes: 262144,
     maxResponseBytes: 65536, maxRedirects: 0,
-    allowInsecureLoopbackHttp: false, auth: null,
+    allowInsecureLoopbackHttp: false, auth: null, tlsCaEnvVar: null, tlsServername: null,
   };
   if (raw === undefined) return cfg;
   checkKnownFields("webhook", raw, WEBHOOK_FIELDS);
@@ -254,6 +254,13 @@ function validateWebhookConfig(raw) {
   cfg.allowedUrls = stringArrayField("webhook", raw, "allowedUrls")
     .map((entry) => parseWebhookUrl(entry, `"webhook.allowedUrls" entry`).href);
   cfg.auth = validateWebhookAuth(raw.auth);
+  if (raw.tls !== undefined) {
+    checkKnownFields("webhook.tls", raw.tls, ["caEnvVar", "servername"]);
+    cfg.tlsCaEnvVar = envVarName("webhook.tls", raw.tls, "caEnvVar");
+    if (raw.tls.servername !== undefined) {
+      cfg.tlsServername = normalizeHost(raw.tls.servername, `"webhook.tls.servername"`);
+    }
+  }
 
   if (raw.url !== undefined) {
     if (typeof raw.url !== "string" || !raw.url.trim()) {
@@ -330,7 +337,7 @@ function webhookAuthHeader(cfg, env) {
 
 // One HTTP request. The response body is counted and discarded, never
 // returned. Resolves with status and the Location header, if any.
-function webhookRequest(url, method, headers, body, deadline, maxResponseBytes) {
+function webhookRequest(url, method, headers, body, deadline, maxResponseBytes, tlsOptions = {}) {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? https : http;
     const remaining = deadline - Date.now();
@@ -339,7 +346,7 @@ function webhookRequest(url, method, headers, body, deadline, maxResponseBytes) 
         `Webhook delivery to ${url.hostname} timed out before connecting.`));
       return;
     }
-    const req = transport.request(url, { method, headers }, (res) => {
+    const req = transport.request(url, { method, headers, ...tlsOptions }, (res) => {
       let bytes = 0;
       let tooLarge = false;
       res.on("data", (chunk) => {
@@ -445,8 +452,16 @@ export function createWebhookAdapter(rawConfig, { env = process.env } = {}) {
         headers["content-length"] = String(currentBody.length);
       }
       if (auth && sendAuth) headers[auth.name] = auth.value;
+      const tlsOptions = {};
+      if (url.protocol === "https:") {
+        tlsOptions.rejectUnauthorized = true;
+        if (cfg.tlsServername) tlsOptions.servername = cfg.tlsServername;
+        if (cfg.tlsCaEnvVar) {
+          tlsOptions.ca = readCredential(env, cfg.tlsCaEnvVar, "webhook TLS CA certificate");
+        }
+      }
       const result = await webhookRequest(
-        url, method, headers, currentBody, deadline, cfg.maxResponseBytes);
+        url, method, headers, currentBody, deadline, cfg.maxResponseBytes, tlsOptions);
 
       if ([301, 302, 303, 307, 308].includes(result.status) && result.location) {
         if (redirects >= cfg.maxRedirects) {

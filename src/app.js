@@ -37,6 +37,7 @@ const POLICY_TOGGLES = [
   ["redactInsteadOfBlock", "Redact instead of block", "Secrets headed outside are held for human review with redaction, not denied outright."],
   ["criticalActionGuard", "Critical action guard", "Payments, access grants, devices, account security, deletion, packages, code, emergency, and infrastructure need a direct user request and human review."],
   ["guardedActionGuard", "Guarded action guard", "External or agent initiated state changes wait for human review."],
+  ["unknownMetadataGuard", "Unknown metadata guard", "External sends with missing or inferred-only labels or origin wait for human review."],
 ];
 
 function setGate(state, label, rule) {

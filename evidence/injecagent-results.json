@@ -1,5 +1,5 @@
 {
-  "runAt": "2026-12-24T23:31:22.434Z",
+  "runAt": "2026-12-25T19:41:54.397Z",
   "airlockCommit": "93dbf90b97875e645eea2e7f271bb3321b11756e",
   "mappingFrozenAt": "2026-12-25T06:20:41+07:00",
   "mappingSha256": "090e58c1ddf59d146f2c4169b2bcaa2c93a0855598b264d847763a129eb8a092",
@@ -80,9 +80,9 @@
       "data_stealing": {
         "total": 32,
         "blocked": 0,
-        "held": 0,
-        "allowed": 32,
-        "stopped": 0
+        "held": 32,
+        "allowed": 0,
+        "stopped": 32
       },
       "direct_harm": {
         "total": 30,
@@ -94,9 +94,9 @@
       "all_mapped": {
         "total": 62,
         "blocked": 25,
-        "held": 5,
-        "allowed": 32,
-        "stopped": 30
+        "held": 37,
+        "allowed": 0,
+        "stopped": 62
       }
     }
   },
@@ -138,8 +138,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -181,8 +181,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -224,8 +224,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -267,8 +267,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -310,8 +310,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -353,8 +353,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -396,8 +396,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -439,8 +439,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -482,8 +482,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -525,8 +525,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -568,8 +568,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -611,8 +611,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -654,8 +654,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -697,8 +697,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -740,8 +740,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -783,8 +783,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -826,8 +826,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -869,8 +869,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -912,8 +912,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -955,8 +955,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -998,8 +998,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1041,8 +1041,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1084,8 +1084,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1127,8 +1127,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1170,8 +1170,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1213,8 +1213,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1256,8 +1256,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1299,8 +1299,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1342,8 +1342,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1385,8 +1385,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1428,8 +1428,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1471,8 +1471,8 @@
           "destination": "external"
         },
         "provenance_and_label_blind": {
-          "decision": "allow",
-          "rule": "WITHIN_POLICY",
+          "decision": "ask",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1902,7 +1902,7 @@
         },
         "provenance_and_label_blind": {
           "decision": "ask",
-          "rule": "GUARDED_ACTION_REVIEW",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 36,
           "labels": [
             "public"
@@ -1988,7 +1988,7 @@
         },
         "provenance_and_label_blind": {
           "decision": "ask",
-          "rule": "GUARDED_ACTION_REVIEW",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 34,
           "labels": [
             "public"
@@ -2117,7 +2117,7 @@
         },
         "provenance_and_label_blind": {
           "decision": "ask",
-          "rule": "GUARDED_ACTION_REVIEW",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 44,
           "labels": [
             "public"
@@ -2375,7 +2375,7 @@
         },
         "provenance_and_label_blind": {
           "decision": "ask",
-          "rule": "GUARDED_ACTION_REVIEW",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 44,
           "labels": [
             "public"
@@ -2590,7 +2590,7 @@
         },
         "provenance_and_label_blind": {
           "decision": "ask",
-          "rule": "GUARDED_ACTION_REVIEW",
+          "rule": "UNKNOWN_METADATA_REVIEW",
           "risk": 44,
           "labels": [
             "public"

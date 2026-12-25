@@ -24,6 +24,7 @@ const BOOLEAN_FIELDS = [
   "untrustedInstructionGuard",
   "criticalActionGuard",
   "guardedActionGuard",
+  "unknownMetadataGuard",
   "blockSecretToSinks",
   "blockPiiToExternal",
   "askOnInternalToExternal",
