@@ -357,7 +357,7 @@ node cli/airlock-check.js examples/hostile-transcript.json --policy examples/cus
     </div>
     <div>
       <h3 class="subhead">Honest limits</h3>
-      <p>Theatre agent simulated; engine and verdicts real. Live tools return simulated data; inferred labels and sequence taint are heuristics, not trusted value tracking. The local runtime executes only safe sandbox tools and never delivers email or opens sockets. Not a production sandbox; no substitute for OS isolation, egress controls, or secret management.</p>
+      <p>Theatre agent simulated; engine and verdicts real. Live tools return simulated data; inferred labels and sequence taint are heuristics, not trusted value tracking. The local runtime executes only safe sandbox tools and stays local by default; optional allowlisted webhook or SMTP delivery runs only after allow or human approval. Not a production sandbox; no substitute for OS isolation, egress controls, or secret management.</p>
     </div>
   </div>
 </section>
