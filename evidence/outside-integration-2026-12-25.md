@@ -13,3 +13,5 @@ Confusing parts reported: labels and origin must be supplied correctly by the wo
 Usefulness rating: 8 of 10. The developer would use Airlock again to gate local tool-call scripts and check transcripts in CI, but would not rely on it in production before label and origin sources are trusted and enforcement sits outside the model's reach.
 
 Boundary: one outside developer integrating and running Airlock locally in their own workflow. Not a customer, not production, not mass adoption.
+
+Screenshots: https://airlock-evidence-maskur-ramadhan.netlify.app/
